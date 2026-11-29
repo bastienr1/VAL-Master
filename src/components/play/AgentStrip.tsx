@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
+import { Eye } from 'lucide-react'
 import { agentGradientCss, type GameAgent } from '../../lib/gameContent'
 import type { Team } from '../../lib/playDoc'
 
@@ -34,8 +35,8 @@ const roleRank = (role: string | null) => {
 }
 
 const TEAMS: { value: Team; label: string; on: string }[] = [
-  { value: 'ally', label: 'Ally', on: 'bg-val-cyan/15 text-val-cyan' },
-  { value: 'enemy', label: 'Enemy', on: 'bg-val-red/15 text-val-red' },
+  { value: 'ally', label: 'Allies', on: 'bg-val-cyan/15 text-val-cyan ring-1 ring-inset ring-val-cyan/60' },
+  { value: 'enemy', label: 'Enemy', on: 'bg-val-red/15 text-val-red ring-1 ring-inset ring-val-red/60' },
 ]
 
 const RING: Record<Team, string> = {
@@ -44,7 +45,7 @@ const RING: Record<Team, string> = {
 }
 
 const chip = (on: boolean) =>
-  `px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
+  `px-2.5 py-1 rounded-md font-heading font-semibold text-sm transition-colors whitespace-nowrap ${
     on ? 'bg-val-cyan/15 text-val-cyan' : 'text-text-secondary hover:text-text-primary'
   }`
 
@@ -52,7 +53,8 @@ const chip = (on: boolean) =>
  * The bottom strip (docs/plays-editor-v2.md §2.3): every agent as a portrait
  * tile, sorted by role then name, with the role filter on the left (keys 1–4,
  * handled by the page) and the Ally / Enemy switch on the right. A tile whose
- * agent is on the map in this step is ringed in its team's colour.
+ * agent is on the map in this step is ringed in its team's colour. It is a
+ * card like the editor's other panels (§2.33).
  */
 export default function AgentStrip(props: AgentStripProps) {
   const { agents, role, team, placed, activeAgent, hint, enabled } = props
@@ -66,8 +68,8 @@ export default function AgentStrip(props: AgentStripProps) {
   )
 
   return (
-    <div className="h-16 flex items-center gap-3 px-3 border-t border-bg-elevated bg-bg-secondary min-w-0">
-      <div role="group" aria-label="Role" className="hidden md:flex items-center gap-0.5 shrink-0">
+    <div className="min-h-16 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-0.5 px-3 py-1 sm:py-0 rounded-xl border border-bg-elevated bg-bg-card min-w-0">
+      <div role="group" aria-label="Role" className="hidden lg:flex items-center gap-0.5 shrink-0">
         <button type="button" onClick={() => props.onRole(null)} aria-pressed={role === null} className={chip(role === null)}>
           All
         </button>
@@ -85,7 +87,8 @@ export default function AgentStrip(props: AgentStripProps) {
         ))}
       </div>
 
-      <div className="flex-1 min-w-0 overflow-x-auto">
+      {/* On a phone the tiles take a row of their own, above the switches. */}
+      <div className="order-first sm:order-none basis-full sm:basis-auto flex-1 min-w-0 overflow-x-auto [scrollbar-width:thin] [scrollbar-color:var(--color-bg-elevated)_transparent]">
         <div className="flex items-center gap-1.5 py-1.5 px-0.5 w-max">
           {shown.map(agent => {
             const teams = placed.get(agent.name.toLowerCase()) ?? []
@@ -116,20 +119,22 @@ export default function AgentStrip(props: AgentStripProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 ml-auto">
         {hint && <span role="status" className="text-[11px] text-val-yellow whitespace-nowrap">{hint}</span>}
         {props.extra}
-        <div role="group" aria-label="Team" className="inline-flex rounded-md border border-bg-elevated p-0.5">
+        <div role="group" aria-label="Team" className="inline-flex gap-0.5 rounded-lg border border-bg-elevated bg-bg-primary p-0.5">
           {TEAMS.map(t => (
             <button
               key={t.value}
               type="button"
               onClick={() => props.onTeam(t.value)}
               aria-pressed={team === t.value}
-              className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors ${
+              title={t.value === 'ally' ? 'New agents join your team' : 'New agents are enemies'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-heading font-semibold text-sm transition-colors ${
                 team === t.value ? t.on : 'text-text-muted hover:text-text-secondary'
               }`}
             >
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
               {t.label}
             </button>
           ))}
