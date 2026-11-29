@@ -67,6 +67,7 @@ export const SLOT_KEYS = {
   banner: 'cta.banner',
   improveHero: 'improve.hero',
   lineupsHero: 'lineups.hero',
+  strategizerHero: 'strategizer.hero',
 } as const
 
 const TILE_COMPOSITION = 'Bottom-left kept clear for title + subline'
@@ -144,6 +145,15 @@ export const STATIC_SLOTS: SlotSpec[] = [
     composition: 'Subject in the right half. Left 40% calm for the title',
     scrim: 'left',
     sample: { title: 'Line-ups', sub: 'Master throwable line-ups for every map, agent and situation.' },
+  },
+  {
+    key: SLOT_KEYS.strategizerHero,
+    label: 'Strategizer banner',
+    width: 2400,
+    height: 300,
+    composition: 'Subject in the middle. Left 40% calm for the title, right 15% for the tagline',
+    scrim: 'left',
+    sample: { title: 'Strategizer', sub: 'Plan strats step by step, and replay your matches on the same board.' },
   },
 ]
 

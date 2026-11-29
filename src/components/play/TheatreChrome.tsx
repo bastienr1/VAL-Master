@@ -4,7 +4,7 @@ import type { CanvasSizes } from '../../lib/canvasSizes'
 import type { CanvasSkinId } from '../../lib/canvasSkins'
 import SizePicker from './SizePicker'
 import SkinPicker from './SkinPicker'
-import { TOOLS, toolTitle } from './tools'
+import ToolRail from './ToolRail'
 
 interface TheatreChromeProps {
   title: string
@@ -86,23 +86,7 @@ export default function TheatreChrome(props: TheatreChromeProps) {
         </button>
       </div>
 
-      <nav aria-label="Tools" className={`${panel} left-3 top-1/2 -translate-y-1/2 flex flex-col gap-0.5 p-1`}>
-        {TOOLS.map(({ tool: t, name, key, Icon }) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => props.onTool(t)}
-            aria-pressed={tool === t}
-            aria-label={name}
-            title={toolTitle(name, key, props.inReplay)}
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-              tool === t ? 'bg-val-cyan text-bg-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated/60'
-            }`}
-          >
-            <Icon className="w-4 h-4" />
-          </button>
-        ))}
-      </nav>
+      <ToolRail tool={tool} onTool={props.onTool} inReplay={props.inReplay} className="pointer-events-auto absolute left-3 top-1/2 -translate-y-1/2" />
 
       {steps && (
         <div role="group" aria-label="Steps" className={`${panel} left-1/2 -translate-x-1/2 bottom-4 flex items-center gap-1 p-1`}>

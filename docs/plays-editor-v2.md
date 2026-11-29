@@ -1436,6 +1436,119 @@ string.
   "New strat".
 - No console errors.
 
+### 2.33 The Strategizer's layout: banner, panels as cards, the tool column, Plan and Notes, tasks
+
+The editor laid out after Bastien's mockup (2026-11-29), in the look of the
+Line-ups pages (§2.27): every panel is a rounded card (`bg-bg-card`, a
+`bg-elevated` border, `rounded-xl`) with 8 px between them, headings in
+Rajdhani, tabs underlined in red. Nothing was removed; what moved is listed
+here. One new feature came with it: a checklist per step.
+
+**Banner** (`StrategizerBanner`). "STRATEGIZER / DUAL MODE CANVAS", one line
+under it and the tagline on the right. Its picture is the art slot
+`strategizer.hero` ("Strategizer banner" in the home art manager), with the
+app's gradient until one is set. Hidden in Theatre mode and when the window
+is under 820 px tall, so the map keeps its height.
+
+**Header bar** (`EditorToolbar`). The same controls in the mockup's order, on
+one card that wraps onto a second line when the window is narrow:
+
+- back, the left panel's button, the title, the map and side chips;
+- where the save stands: "Not saved yet", "Unsaved changes", "Saving…" or
+  "Saved 2m ago" (`savedAgo`, `src/lib/savedAgo.ts`, counted again every
+  30 s). Saving is still the **Save** button's doing;
+- undo and redo; the Analyst and Study layouts and Theatre (§2.12);
+- Open replay, Callouts, Names, Abilities (on a replay), Control, Size, Skin;
+- Playbook and Step (the panels), Save, and "…" with Delete strat.
+
+**Left panel** (`EditorRail`, 248 px). Two cards:
+
+- **Map and side.** The map is the Line-ups picture picker, with the map's
+  card picture; the side is Attack / Defense in words. × hides the panel
+  (remembered per device, `plays.railOpen`); the header's button brings it
+  back.
+- **Steps.** The numbered chips and + as before, the play button and the
+  speed slider in the card's title row, then every step as a row with its
+  name. The active row's name is a field: typing renames the step. "+ Add
+  step" closes the list.
+- **A step's ⋮ menu** opens beside its button, over the map: **Add a step
+  after** (a copy of that step, as + does for the active one), **Remove
+  step**, and under **Clear**: **This step** and **Everything**. The rail's
+  old Clear block is gone. Remove and Everything ask first, as before. A
+  press outside, Escape, a scroll or a resize closes the menu.
+
+**Tool column** (`ToolRail`). The tools left the rail for a column over the
+map's left edge: select, pen, arrow, text, eraser, then spike, enemy and pin
+under a rule. The same component is Theatre mode's column. The map starts
+right of it, so a tool never sits on the map.
+
+**Zoom** (`PlayCanvas.zoomAt="bottom"`). In the Strategizer the zoom controls
+are a column in the map's bottom right corner: fit, +, −, the percentage.
+The Line-ups board keeps its row at the top right. The line-up picker opens
+left of the column.
+
+**Right panel** (`StepDrawer`). The step's number and name between ‹ and ›
+(the same as the arrow keys), × to hide the panel, then two tabs
+(`PanelTabs`):
+
+- **Plan**, the step:
+  - **Objective**: the step's caption.
+  - **Utility (n)**: the abilities placed, each with the agent, the
+    ability's icon, its name and where it lands ("Dark Cover · A Site", the
+    callout or the one nearest the spot); a crosshair marks one that came
+    from a line-up. A press selects it on the map; × removes it.
+  - **Agents (n)**: each ally's note and the spike, as before.
+  - **Tasks**: the step's checklist (below).
+  - An empty strat says how to start, with **From a replay** leading to the
+    Notes tab's picker.
+- **Notes**, the strat: the strat card (§2.30: tags, "When you see…",
+  Teammate read, Seen in) and **From a replay** (§2.7, §2.8).
+
+On a replay the panel is the video, Rounds and Notes as before (§2.12,
+§2.18), with the same tabs' look.
+
+**Tasks** (`src/lib/stepTasks.ts`, pure, tested). A step holds up to 12
+tasks of at most 120 characters, each ticked or not:
+
+- Enter in "Add a task" adds one; a press on its box ticks it; its text is
+  a field; × removes it, and so does leaving its text empty.
+- The heading shows "1 of 3".
+- Every change is an undo step, and is saved with the strat.
+- A step added from another starts without tasks: they were the old step's.
+
+**Agent strip.** A card; Allies / Enemy with an eye, in the team's colour.
+The role filter shows from `lg` up; on a phone the tiles take a row of their
+own above the Line-ups button and the switch.
+
+**Replay mode.** The roster is a card beside the left panel (and stays when
+the panel is hidden); the transport is a card at the foot.
+
+**Document:** `PlayStep.tasks?: { id, text, done }[]`, absent when the step
+has none (`parseTasks`: lines with text, ids made unique, at most 12).
+`copyStep` leaves them behind. No migration: the play is stored as JSON.
+
+**Checked** (2026-11-29, signed out, on a harness that mounts the editor
+inside an outline of the app's shell, with a replay bundle read from disk):
+
+- **Steps view, 1600 × 950:** three agents placed and dragged, two smokes
+  and a Recon Bolt placed (the Utility rows named A Site, A Tower and A
+  Main), an arrow drawn, step 1 renamed in its row, three tasks added and
+  one ticked ("1 of 3").
+- **The step menu:** opened beside its button; This step cleared the step
+  and Ctrl+Z brought it back.
+- **Notes tab:** the strat card and the replay picker's button.
+- **Theatre (F):** the same tool column, zoom in the bottom right corner.
+- **Replay mode:** a Lotus match opened at round 3, played, paused, and a
+  frame captured as a step named by its round clock.
+- **768 px and 375 px wide:** the cards stack above the map, the header
+  wraps, nothing overflows sideways.
+- **Signed in** (the same day): a new Abyss attack strat with two agents, a
+  smoke and two tasks, one ticked, was saved ("Saved just now", the address
+  became `/plays/<id>`) and reopened with its tasks, the tick and the
+  Utility row; no console error and no failed request. The test strat was
+  then deleted from "…" > Delete strat, and was gone from the library.
+- Not checked: the Strategizer banner with a picture set.
+
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

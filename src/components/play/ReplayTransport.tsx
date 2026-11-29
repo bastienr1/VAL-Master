@@ -168,7 +168,7 @@ export default function ReplayTransport(props: ReplayTransportProps) {
   }, [round.n])
 
   return (
-    <div className={props.floating ? '' : 'shrink-0 border-t border-bg-elevated bg-bg-secondary'}>
+    <div className={props.floating ? '' : 'shrink-0 rounded-xl border border-bg-elevated bg-bg-secondary'}>
       <div className="h-14 flex items-center gap-3 px-3 min-w-0 overflow-x-auto">
         {props.showRounds !== false && !deathmatch && (
         <div

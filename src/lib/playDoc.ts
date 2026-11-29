@@ -239,7 +239,22 @@ export interface PlayStep {
   elements: PlayElement[]
   /** Replay time (ms) this step was captured at, when it came from a replay (§2.8). */
   replayMs?: number
+  /** The step's checklist (§2.33), in the order written. Absent when it has none. */
+  tasks?: StepTask[]
 }
+
+/** One line of a step's checklist (§2.33): what has to happen, and whether it is ticked. */
+export interface StepTask {
+  /** Unique within the step. */
+  id: string
+  text: string
+  done: boolean
+}
+
+/** Most tasks a step holds. */
+export const MAX_TASKS = 12
+/** Longest task, in characters. */
+export const TASK_LENGTH = 120
 
 export interface PlayDoc {
   version: 2
@@ -477,6 +492,8 @@ function validate(raw: Raw): PlayDoc {
       const step: PlayStep = { id, name, caption: text(s.caption), elements: parseElements(list(s.elements), name, comp, compByKey) }
       const replayMs = finite(s.replayMs)
       if (replayMs !== null && replayMs >= 0) step.replayMs = replayMs
+      const tasks = parseTasks(s.tasks)
+      if (tasks.length > 0) step.tasks = tasks
       return step
     })
 
@@ -494,6 +511,28 @@ function validate(raw: Raw): PlayDoc {
   const card = parseStratCard(raw.card)
   if (card) doc.card = card
   return doc
+}
+
+/**
+ * A saved step's checklist: the lines with text, cut to `TASK_LENGTH`, at
+ * most `MAX_TASKS` of them, each with an id of its own (a missing or repeated
+ * one is replaced). Anything else is dropped.
+ */
+export function parseTasks(raw: unknown): StepTask[] {
+  const tasks: StepTask[] = []
+  const used = new Set<string>()
+  for (const entry of list(raw)) {
+    if (!isObject(entry)) continue
+    const said = text(entry.text).slice(0, TASK_LENGTH).trimEnd()
+    if (!said) continue
+    if (tasks.length === MAX_TASKS) break
+    const base = text(entry.id) || `task-${tasks.length + 1}`
+    let id = base
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`
+    used.add(id)
+    tasks.push({ id, text: said, done: entry.done === true })
+  }
+  return tasks
 }
 
 /** A saved `replay`: the match, and the round, time and page when they are sound. Null without a match. */
@@ -922,6 +961,7 @@ export function emptyPlayDoc(comp: string[], side: 'attack' | 'defense' = 'attac
  * name and an empty caption (the old one described the old step). The
  * elements are deep copies; nothing is shared with `step`. A replay time is
  * kept, so the copy still points at the moment of the match it came from.
+ * The checklist is not: its tasks were the old step's.
  */
 export function copyStep(step: PlayStep, name: string): PlayStep {
   const copy: PlayStep = { id: newId(), name: name.trim(), caption: '', elements: structuredClone(step.elements) }

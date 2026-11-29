@@ -10,12 +10,15 @@ import { SplitterHandle, useSplitter } from '../components/ColumnSplitter'
 import StepDrawer from '../components/play/StepDrawer'
 import EditorRail from '../components/play/EditorRail'
 import EditorToolbar, { type PlayLayout } from '../components/play/EditorToolbar'
+import PanelTabs from '../components/play/PanelTabs'
 import PlaybookPanel from '../components/play/PlaybookPanel'
 import { ReplayRoster } from '../components/play/ReplayPanels'
 import { ReplayNoteCapture, ReplayNotesPanel, ReplayNotesUnavailable, ReplayQuickTag } from '../components/play/ReplayNotes'
 import ReplayRoundPanel from '../components/play/ReplayRoundPanel'
 import ReplayVodPlayer from '../components/play/ReplayVodPlayer'
+import StrategizerBanner from '../components/play/StrategizerBanner'
 import TheatreChrome from '../components/play/TheatreChrome'
+import ToolRail from '../components/play/ToolRail'
 import ReplayTransport, { type ReplayClock, type ReplayView } from '../components/play/ReplayTransport'
 import { useGameContent, useGameContentNames } from '../hooks/useGameContent'
 import { useMatchNotes } from '../hooks/useMatchNotes'
@@ -43,6 +46,7 @@ import {
   PlayDocError,
   withElement,
   withoutElement,
+  type AbilityElement,
   type AbilitySlot,
   type AgentElement,
   type PlayDoc,
@@ -69,13 +73,15 @@ import { replayContext, replayRoundToPlay, type ReplayContext } from '../lib/rep
 import { replayNoteMarks } from '../lib/replayNotes'
 import { getReplayBundle } from '../lib/replays'
 import { applyReplayTiming, replayAnchorMs, videoSecondsToReplayMs } from '../lib/replaySync'
+import { savedAtOf } from '../lib/savedAgo'
+import { addTask, removeTask, renameTask, toggleTask } from '../lib/stepTasks'
 import { getReplayReview, type ReplayReview } from '../lib/replayVod'
 import { fetchPlayerNames } from '../lib/replayNames'
 import { originBack, parseReplayTime, parseStratPage } from '../lib/strategyLink'
 import { EMPTY_CARD, isEmptyCard, parseStratCard, tagCounts, type StratCard } from '../lib/stratCard'
 import { roundLinkBack, roundsOf } from '../lib/stratRecall'
 import { stratRoundsResource } from '../lib/stratRounds'
-import { boardLink, libraryLink, type Lineup } from '../lib/lineupModel'
+import { boardLink, libraryLink, nearestCallout, type Lineup } from '../lib/lineupModel'
 import { lineupCounts, lineupsForStrat, placeLineup } from '../lib/lineupRecall'
 import { lineupsResource } from '../lib/lineups'
 import { replayMatchesResource } from '../lib/replayMatches'
@@ -210,6 +216,8 @@ const STEP_NAMES: Record<PlaySide, string[]> = {
 }
 
 const card = 'bg-bg-card border border-bg-elevated rounded-xl p-4 space-y-3'
+/** A panel that scrolls shows a thin bar in the panels' own grey, not the browser's light one. */
+const thinScroll = '[scrollbar-width:thin] [scrollbar-color:var(--color-bg-elevated)_transparent]'
 const errorBox = 'border border-val-red/25 bg-val-red/10 text-val-red text-sm rounded-md px-3 py-2'
 
 const truncate = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s)
@@ -450,9 +458,11 @@ export default function PlayDesigner() {
 type LoadState = 'loading' | 'ready' | 'missing' | 'failed'
 
 /**
- * The v2 editor (docs/plays-editor-v2.md §2.5): the map fills the middle, the
- * rail on the left drives steps and tools, the strip at the bottom places
- * agents and their abilities, and the step's notes sit in the drawer.
+ * The v2 editor (docs/plays-editor-v2.md §2.5, laid out as §2.33): a banner
+ * and the header bar on top; under them the map in the middle with its tools
+ * as a column on its left edge, the map, side and steps in the panel on the
+ * left, the step's plan and the strat's notes in the panel on the right, and
+ * the strip at the bottom that places agents and their abilities.
  * Every change of the play goes through `commitWith`, which keeps the undo stack.
  */
 function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated(id: string): void }) {
@@ -492,6 +502,12 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   /** The agent whose ability popover is open. */
   const [popoverAgent, setPopoverAgent] = useState<string | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(!loadId)
+  // The left panel (map, side, steps) can be put away (§2.33); remembered per device.
+  const [railOpen, setRailOpenState] = useState(() => readFlag('plays.railOpen', true))
+  const setRailOpen = (next: boolean) => {
+    writeFlag('plays.railOpen', next)
+    setRailOpenState(next)
+  }
   const [playbookOpen, setPlaybookOpen] = useState(readPlaybookOpen)
   // The page's layout (§2.12), remembered per device; Theatre goes over it, for the visit only.
   const [layout, setLayoutState] = useState<PlayLayout>(readLayout)
@@ -627,6 +643,8 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedFlash, setSavedFlash] = useState(false)
+  /** When the strat was last saved (epoch ms), for the header's "Saved 2m ago"; null for one never saved. */
+  const [savedAt, setSavedAt] = useState<number | null>(null)
 
   /** The canvas keeps its own zoom: the page's `+` / `-` / `0` keys and the strip's placement ask it. */
   const canvas = useRef<PlayCanvasHandle>(null)
@@ -840,6 +858,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
         // A play with something drawn opens on the map; an empty one on its panel.
         setDrawerOpen(!hasElements(loaded))
         setSnapshot(snapshotOf({ title: play.title, map: play.map, side: play.side, doc: loaded }))
+        setSavedAt(savedAtOf(play.updated_at))
         setLoad('ready')
       })
       .catch((e: unknown) => {
@@ -941,11 +960,12 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
     }
   }
 
-  /** A copy of the active step (ids kept, so agents walk) right after it. */
-  const addStep = () => {
-    if (!step || stepCount >= MAX_STEPS) return
-    const at = stepAt + 1
-    const added = copyStep(step, STEP_NAMES[side][at] ?? `Step ${at + 1}`)
+  /** A copy of that step, the active one unless told (ids kept, so agents walk), right after it. */
+  const addStep = (after: number = stepAt) => {
+    const source = doc.steps[after]
+    if (!source || stepCount >= MAX_STEPS) return
+    const at = after + 1
+    const added = copyStep(source, STEP_NAMES[side][at] ?? `Step ${at + 1}`)
     commitWith(d => ({ ...d, steps: [...d.steps.slice(0, at), added, ...d.steps.slice(at)] }))
     setPlaying(false)
     setStepIndex(at)
@@ -972,8 +992,12 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
     setStepIndex(i < stepAt ? stepAt - 1 : Math.min(stepAt, stepCount - 2))
   }
 
-  const clearStep = () => {
-    editStep(s => ({ ...s, elements: [] }), null, true)
+  /** Everything drawn on that step, off: any step's menu asks, not only the active one's. */
+  const clearStep = (index: number = stepAt) => {
+    const stepId = doc.steps[index]?.id
+    if (!stepId) return
+    commitWith(d => pruneComp({ ...d, steps: d.steps.map(s => (s.id === stepId ? { ...s, elements: [] } : s)) }))
+    if (index !== stepAt) return
     setSelectedId(null)
     setPending(null)
   }
@@ -1517,6 +1541,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
       setTitle(savedTitle)
       setMapPick(map)
       setSnapshot(snapshotOf({ title: savedTitle, map, side, doc: savedDoc }))
+      setSavedAt(Date.now())
       setSavedFlash(true)
     } catch (e) {
       setError(messageOf(e))
@@ -1649,6 +1674,12 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const popoverGameAgent = popoverAgent ? agentByName(popoverAgent) : undefined
   const abilityIcon = (agent: string, slot: AbilitySlot | null) =>
     slot ? (agentByName(agent)?.abilities.find(a => a.slot === slot)?.icon ?? undefined) : undefined
+  /** Where a placed ability lands, for the panel's Utility list: its callout, or the one nearest the spot it was dragged to. */
+  const placeOf = (ability: AbilityElement): string | null => {
+    const { u, v, callout } = ability.at
+    if (u === undefined || v === undefined || !gameMap?.transform) return callout ?? null
+    return nearestCallout({ u, v }, gameMap.callouts, gameMap.transform)?.name ?? callout ?? null
+  }
   // Line-ups (§2.32): the strat's map and side, the comp's agents first; the one behind the selected throw.
   const stratLineups = lineupsForStrat(lineupState?.rows ?? [], { map, mapUuid: gameMap?.uuid ?? null, side }, doc.comp)
   const lineupsProblem = lineupState?.tableMissing
@@ -1743,6 +1774,11 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
     // Theatre mode covers the app's own header and sidebar as well.
     <div className={theatre ? 'fixed inset-0 z-50 flex flex-col bg-bg-primary' : '-mx-4 -my-6 h-[calc(100vh-57px)] flex flex-col bg-bg-primary'}>
       {!theatre && (
+      <div className="shrink-0 px-2 pt-2 space-y-2">
+      {/* A short window keeps its height for the map. */}
+      <div className="[@media(max-height:820px)]:hidden">
+        <StrategizerBanner />
+      </div>
       <EditorToolbar
         layout={layout}
         onLayout={setLayout}
@@ -1751,6 +1787,8 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
         onTitle={setTitle}
         map={map}
         side={side}
+        railOpen={railOpen}
+        onToggleRail={() => setRailOpen(!railOpen)}
         canUndo={canUndo(history)}
         canRedo={canRedo(history)}
         onUndo={undo}
@@ -1778,6 +1816,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
         onOpenReplay={replayLink && !replay && registry ? openReplay : undefined}
         origin={originBack(replayLink)}
         unsaved={dirty}
+        savedAt={savedAt}
         openingReplay={openingReplay}
         canSave={dirty && Boolean(map)}
         saving={saving}
@@ -1785,22 +1824,29 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
         onSave={save}
         onDelete={savedId ? remove : undefined}
       />
+      </div>
       )}
 
       {error && (
-        <div className="shrink-0 border-b border-val-red/25 bg-val-red/10 text-val-red text-sm px-3 py-1.5">{error}</div>
+        <div className="shrink-0 mx-2 mt-2 rounded-md border border-val-red/25 bg-val-red/10 text-val-red text-sm px-3 py-1.5">{error}</div>
       )}
 
+      {/* Every column is a card with 4 px around it, inside 4 px of the grid's own: 8 px between cards and at the edges. */}
       <div
         ref={editorGrid}
-        className="flex-1 min-h-0 flex flex-col overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)_auto]"
+        className={`flex-1 min-h-0 flex flex-col overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)_auto] ${thinScroll} ${theatre ? '' : 'lg:p-1'}`}
       >
-        <aside data-plays-column="rail" className={`shrink-0 min-h-0 bg-bg-secondary border-b border-bg-elevated lg:border-b-0 lg:border-r lg:row-start-1 lg:col-start-1 ${theatre ? 'hidden' : 'lg:flex'}`}>
-          <div className="lg:w-[112px] lg:shrink-0 lg:h-full">
+        <aside
+          data-plays-column="rail"
+          className={`shrink-0 min-h-0 lg:row-start-1 lg:col-start-1 ${theatre || (!railOpen && !(inReplay && !study)) ? 'hidden' : 'lg:flex lg:gap-2 lg:p-1'}`}
+        >
+          {railOpen && (
+          <div className="lg:w-[248px] lg:shrink-0 lg:h-full">
           <EditorRail
             mapNames={mapNames}
             map={map}
             onMap={setMapPick}
+            mapOf={name => registry?.maps.byName.get(name.trim().toLowerCase())}
             side={side}
             onSide={changeSide}
             steps={doc.steps}
@@ -1819,15 +1865,14 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
             speedMs={speedMs}
             onSpeed={setSpeedMs}
             onStepName={name => editStep(s => ({ ...s, name }), `name:${step?.id}`)}
-            tool={tool}
-            onTool={chooseTool}
-            inReplay={inReplay}
             onClearStep={clearStep}
             onClearAll={clearAll}
+            onClose={() => setRailOpen(false)}
           />
           </div>
+          )}
           {inReplay && !study && (
-            <div className="hidden lg:block lg:w-52 lg:shrink-0 lg:border-l lg:border-bg-elevated lg:overflow-y-auto">
+            <div className={`hidden lg:block lg:w-52 lg:shrink-0 rounded-xl border border-bg-elevated bg-bg-secondary lg:overflow-y-auto ${thinScroll}`}>
               <ReplayRoster frames={frames} players={rosterPlayers} skin={skin} />
             </div>
           )}
@@ -1839,23 +1884,25 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
           ref={playbookSplit.panelProps.ref}
           style={isLg && study ? { width: STUDY_PLAYBOOK_WIDTH } : playbookSized ? playbookSplit.panelProps.style : undefined}
           data-plays-column="playbook"
-          className={`shrink-0 min-h-0 bg-bg-card border-bg-elevated lg:row-start-1 lg:col-start-2 lg:overflow-y-auto lg:overflow-x-hidden ${
-            showPlaybook ? 'block border-b lg:border-b-0 lg:border-r' : 'hidden'
-          }`}
+          className={`shrink-0 min-h-0 lg:row-start-1 lg:col-start-2 ${showPlaybook ? 'block px-2 pb-2 lg:p-1' : 'hidden'}`}
         >
-          {/* Keyed by map: a new map starts the panel's hooks fresh instead of showing the last map's rows. */}
-          {showPlaybook && map && <PlaybookPanel key={map} map={map} onNewStep={study ? newStepAtChapter : undefined} />}
+          <div className={`h-full rounded-xl border border-bg-elevated bg-bg-card lg:overflow-y-auto lg:overflow-x-hidden ${thinScroll}`}>
+            {/* Keyed by map: a new map starts the panel's hooks fresh instead of showing the last map's rows. */}
+            {showPlaybook && map && <PlaybookPanel key={map} map={map} onNewStep={study ? newStepAtChapter : undefined} />}
+          </div>
         </aside>
 
         {/* The canvas fills the column inside its padding and measures itself. */}
+        <div className={`shrink-0 h-[70vh] lg:h-auto min-h-0 min-w-0 lg:row-start-1 lg:col-start-3 ${theatre ? '' : 'px-2 pb-2 lg:p-1'}`}>
         <div
           style={{ backgroundColor: skin.back }}
-          className="relative shrink-0 h-[70vh] lg:h-auto min-h-0 min-w-0 p-3 flex items-center justify-center overflow-hidden lg:row-start-1 lg:col-start-3"
+          className={`relative h-full w-full p-3 flex items-center justify-center overflow-hidden ${theatre ? '' : 'rounded-xl border border-bg-elevated'}`}
         >
           {!registry && registryStatus === 'loading' ? (
             <div className="absolute inset-3 rounded-xl bg-bg-card animate-pulse" aria-hidden="true" />
           ) : gameMap && mapDrawable && step ? (
-            <div className={`absolute ${theatre ? 'inset-x-0 top-0 bottom-20' : 'inset-3'}`}>
+            // Out of Theatre the map starts right of the tool column, so a tool never sits on it.
+            <div className={`absolute ${theatre ? 'inset-x-0 top-0 bottom-20' : 'inset-y-3 right-3 left-14'}`}>
               {/* In the replay view: the frame from its store (the edited copy once paused and
                   changed), no ghosts, no walk, read-only while the match plays. */}
               <FrameCanvas
@@ -1879,6 +1926,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                 sizes={sizes}
                 skin={skinId}
                 animate={inReplay ? false : animate}
+                zoomAt="bottom"
                 onSelect={onCanvasSelect}
                 onChange={inReplay ? (replayPlaying ? undefined : onFrameChange) : onCanvasChange}
                 onPendingDone={() => setPending(null)}
@@ -1894,9 +1942,8 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                   </span>
                 </div>
               )}
-              {/* Over the canvas, its right end clear of the zoom overlay at the canvas' top-right. */}
               {unresolved.length > 0 && (
-                <div className="absolute top-2 left-2 right-36 pointer-events-none">
+                <div className="absolute top-2 left-2 right-2 pointer-events-none">
                   <span className="inline-block max-w-full truncate rounded-md bg-bg-primary/85 px-2 py-1 text-[11px] text-val-yellow">
                     Not on this map: {unresolved.join(', ')}
                   </span>
@@ -1934,8 +1981,13 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
             </div>
           )}
 
+          {/* The tools, a column on the map's left edge (§2.33); Theatre mode has its own. */}
+          {!theatre && gameMap && mapDrawable && step && (
+            <ToolRail tool={tool} onTool={chooseTool} inReplay={inReplay} className="absolute left-2 top-1/2 -translate-y-1/2 z-10" />
+          )}
+
           {!inReplay && !theatre && selectedThrow?.kind === 'ability' && selectedLineupId && (
-            <div className={`absolute left-2 z-10 ${unresolved.length > 0 ? 'top-10' : 'top-2'}`}>
+            <div className={`absolute left-14 z-10 ${unresolved.length > 0 ? 'top-12' : 'top-3'}`}>
               <LineupGlance
                 lineup={selectedLineup}
                 label={selectedThrow.label ?? 'Line-up'}
@@ -1946,8 +1998,9 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
             </div>
           )}
 
+          {/* Left of the zoom column in the map's corner. */}
           {!inReplay && !theatre && lineupsOpen && map && (
-            <div className="absolute bottom-3 right-3 z-20">
+            <div className="absolute bottom-3 right-16 z-20">
               <LineupPicker
                 rows={stratLineups}
                 loading={lineupsLoading}
@@ -1977,6 +2030,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
               />
             </div>
           )}
+        </div>
         </div>
 
         {theatre && (
@@ -2027,10 +2081,9 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
           ref={drawerSplit.panelProps.ref}
           style={drawerSized ? drawerSplit.panelProps.style : undefined}
           data-plays-column="drawer"
-          className={`min-h-0 bg-bg-card border-bg-elevated lg:row-start-1 lg:col-start-4 lg:overflow-y-auto lg:overflow-x-hidden ${
-            showDrawer ? 'block border-t lg:border-t-0 lg:border-l' : 'hidden lg:block lg:w-0'
-          }`}
+          className={`min-h-0 lg:row-start-1 lg:col-start-4 ${showDrawer ? 'block px-2 pb-2 lg:p-1' : 'hidden'}`}
         >
+          <div className={`h-full rounded-xl border border-bg-elevated bg-bg-card lg:overflow-y-auto lg:overflow-x-hidden ${thinScroll}`}>
           {showDrawer && inReplay && replay && (
             <ReplayVodPlayer
               matchId={replay.matchId}
@@ -2043,23 +2096,16 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
             />
           )}
           {showDrawer && inReplay && replay && (
-            <div className="px-2 pt-2">
-              <div role="tablist" aria-label="Replay panel" className="flex gap-1 bg-bg-card border border-bg-elevated rounded-lg p-1">
-                {(['rounds', 'notes'] as const).map(tab => (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={replayTab === tab}
-                    onClick={() => setReplayTab(tab)}
-                    className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                      replayTab === tab ? 'bg-val-cyan/10 text-val-cyan' : 'text-text-muted hover:text-text-secondary'
-                    }`}
-                  >
-                    {tab === 'rounds' ? 'Rounds' : notes.comments.length > 0 ? `Notes · ${notes.comments.length}` : 'Notes'}
-                  </button>
-                ))}
-              </div>
+            <div className="pt-1">
+              <PanelTabs<ReplayTab>
+                label="Replay panel"
+                tabs={[
+                  { key: 'rounds', label: 'Rounds' },
+                  { key: 'notes', label: notes.comments.length > 0 ? `Notes · ${notes.comments.length}` : 'Notes' },
+                ]}
+                value={replayTab}
+                onPick={setReplayTab}
+              />
             </div>
           )}
           {showDrawer && inReplay && replay && replayTab === 'notes' && reviewKnown && (
@@ -2100,6 +2146,9 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
               side={side}
               step={step ?? null}
               stepIndex={stepAt}
+              stepCount={stepCount}
+              onPickStep={pickStep}
+              onClose={() => setDrawerOpen(false)}
               selectedId={selectedId}
               onSelect={setSelectedId}
               onCaption={caption => editStep(s => ({ ...s, caption }), `caption:${step?.id}`)}
@@ -2107,6 +2156,15 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
               onSpike={toggleSpike}
               onRemoveElement={removeElement}
               abilityName={abilityName}
+              abilityIcon={abilityIcon}
+              placeOf={placeOf}
+              onAddTask={text => {
+                const id = newId()
+                editStep(s => addTask(s, text, id))
+              }}
+              onToggleTask={id => editStep(s => toggleTask(s, id))}
+              onRenameTask={(id, text) => editStep(s => renameTask(s, id, text), `task:${step?.id}:${id}`)}
+              onRemoveTask={id => editStep(s => removeTask(s, id))}
               card={doc.card ?? EMPTY_CARD}
               onCard={setCard}
               tagPool={tagPool}
@@ -2118,6 +2176,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
               seenProblem={stratLinksError}
             />
           )}
+          </div>
         </aside>
 
         {theatre && transport && (
@@ -2125,7 +2184,11 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
             {transport}
           </div>
         )}
-        <div className={`sticky bottom-0 z-20 shrink-0 lg:static lg:row-start-2 lg:col-start-1 lg:col-span-4 ${theatre ? 'hidden' : ''}`}>
+        <div
+          className={`sticky bottom-0 z-20 shrink-0 lg:static lg:row-start-2 lg:col-start-1 lg:col-span-4 ${
+            theatre ? 'hidden' : 'px-2 pb-2 pt-1 space-y-2 bg-bg-primary lg:bg-transparent lg:p-1'
+          }`}
+        >
           {!theatre && transport}
           {!inReplay && (
           <div className="lg:h-16">

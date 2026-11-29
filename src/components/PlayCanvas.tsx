@@ -175,6 +175,12 @@ export interface PlayCanvasProps {
    * game draws it, over and over (§2.27). In a play the line stays a line.
    */
   flyThrows?: boolean
+  /**
+   * Where the zoom controls sit: a row in the top right corner (the default),
+   * or a column in the bottom right one (the Strategizer, §2.33): fit, in, out
+   * and the percentage.
+   */
+  zoomAt?: 'top' | 'bottom'
 }
 
 /** What the page can ask of the canvas: its `+` / `-` / `0` keys zoom about the centre. */
@@ -645,6 +651,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     onUnresolved,
     control,
     flyThrows = false,
+    zoomAt = 'top',
   },
   ref,
 ) {
@@ -2595,6 +2602,9 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   const visible = viewOf(camera)
   const zoomButton =
     'w-7 h-7 flex items-center justify-center text-text-secondary hover:text-val-cyan disabled:opacity-30 disabled:pointer-events-none transition-colors'
+  /** The same, a size up: the column in the bottom corner (`zoomAt`). */
+  const zoomTile =
+    'w-9 h-9 flex items-center justify-center text-text-secondary hover:text-val-cyan disabled:opacity-30 disabled:pointer-events-none transition-colors'
 
   return (
     <div ref={rootRef} className="relative h-full w-full">
@@ -2824,6 +2834,45 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       )}
 
       {/* Outside the svg: its presses never reach the map. */}
+      {zoomAt === 'bottom' ? (
+        <div role="group" aria-label="Zoom" className="pointer-events-auto absolute bottom-2 right-2 flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => applyCamera(HOME)}
+            disabled={camera.zoom <= MIN_ZOOM}
+            aria-label="Fit the map"
+            title="Fit the map (0)"
+            className={`${zoomTile} rounded-lg border border-bg-elevated bg-bg-secondary/90`}
+          >
+            <Maximize2 className="w-4 h-4" />
+          </button>
+          <div className="flex flex-col rounded-lg border border-bg-elevated bg-bg-secondary/90 divide-y divide-bg-elevated">
+            <button
+              type="button"
+              onClick={() => zoomCentre(ZOOM_STEP)}
+              disabled={camera.zoom >= MAX_ZOOM}
+              aria-label="Zoom in"
+              title="Zoom in (+)"
+              className={`${zoomTile} text-xl leading-none`}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomCentre(1 / ZOOM_STEP)}
+              disabled={camera.zoom <= MIN_ZOOM}
+              aria-label="Zoom out"
+              title="Zoom out (-)"
+              className={`${zoomTile} text-xl leading-none`}
+            >
+              −
+            </button>
+          </div>
+          <span className="rounded-lg border border-bg-elevated bg-bg-secondary/90 px-1.5 py-1 font-stats text-[11px] text-text-secondary tabular-nums">
+            {Math.round(camera.zoom * 100)}%
+          </span>
+        </div>
+      ) : (
       <div
         role="group"
         aria-label="Zoom"
@@ -2856,6 +2905,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
           </button>
         )}
       </div>
+      )}
     </div>
   )
 })
