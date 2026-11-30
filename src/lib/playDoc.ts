@@ -25,6 +25,7 @@
  */
 
 import { ABILITY_VARIANTS, type AbilityFamily, type AbilityVariant } from './agentAbilities.ts'
+import type { MapExtent } from './mapExtents.ts'
 import { worldToImage, type MapTransform, type Viewport } from './replayScene.ts'
 import { parseStratCard, type StratCard } from './stratCard.ts'
 
@@ -879,19 +880,30 @@ export function resolvePos(pos: PlayPos, callouts: MapCallout[], transform: MapT
  * The square of the minimap image that holds every callout plus a margin. The
  * published images carry wide empty borders; cropping to the callouts makes
  * the map fill the canvas, as `playedViewport` does for replays.
+ *
+ * A callout is the middle of its place, not its edge, so the callouts alone
+ * can leave the end of a place outside the square (A Elbow on Sunset). With
+ * the map's `extent`, the box of its playable outline (`mapExtents.ts`), the
+ * square also holds that box and `edge` around it.
  */
-export function calloutViewport(callouts: MapCallout[], transform: MapTransform, margin = 0.06): Viewport {
+export function calloutViewport(callouts: MapCallout[], transform: MapTransform, margin = 0.06, extent: MapExtent | null = null, edge = 0.02): Viewport {
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity
   for (const c of callouts) {
     const [u, v] = worldToImage(transform, c.x, c.y)
-    if (u < u0) u0 = u
-    if (u > u1) u1 = u
-    if (v < v0) v0 = v
-    if (v > v1) v1 = v
+    if (u - margin < u0) u0 = u - margin
+    if (u + margin > u1) u1 = u + margin
+    if (v - margin < v0) v0 = v - margin
+    if (v + margin > v1) v1 = v + margin
+  }
+  if (extent) {
+    u0 = Math.min(u0, extent[0] - edge)
+    v0 = Math.min(v0, extent[1] - edge)
+    u1 = Math.max(u1, extent[2] + edge)
+    v1 = Math.max(v1, extent[3] + edge)
   }
   if (!Number.isFinite(u0)) return { u: 0, v: 0, size: 1 }
 
-  const size = Math.min(1, Math.max(u1 - u0, v1 - v0) + margin * 2)
+  const size = Math.min(1, Math.max(u1 - u0, v1 - v0))
   const clamp = (centre: number) => Math.max(0, Math.min(1 - size, centre - size / 2))
   return { u: clamp((u0 + u1) / 2), v: clamp((v0 + v1) / 2), size }
 }
