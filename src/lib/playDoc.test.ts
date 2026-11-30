@@ -715,3 +715,27 @@ test('calloutViewport keeps its margin around a small cluster, and falls back to
 
   assert.deepEqual(calloutViewport([], ASCENT), { u: 0, v: 0, size: 1 })
 })
+
+test('calloutViewport also holds the map’s outline, with a smaller margin', () => {
+  const cluster = CALLOUTS.slice(0, 3)
+  const alone = calloutViewport(cluster, ASCENT)
+  // An outline inside the callouts' square changes nothing.
+  const inner = [alone.u + 0.05, alone.v + 0.05, alone.u + alone.size - 0.05, alone.v + alone.size - 0.05] as const
+  const same = calloutViewport(cluster, ASCENT, 0.06, inner)
+  assert.ok(Math.abs(same.size - alone.size) < 1e-12 && Math.abs(same.u - alone.u) < 1e-12 && Math.abs(same.v - alone.v) < 1e-12)
+  // One that reaches past it widens the square to hold it, 2 % of the image to spare.
+  const wide = [alone.u - 0.1, alone.v + 0.05, alone.u + alone.size - 0.05, alone.v + alone.size - 0.05] as const
+  const view = calloutViewport(cluster, ASCENT, 0.06, wide)
+  assert.ok(view.u <= wide[0] - 0.02 + 1e-12)
+  assert.ok(view.size > alone.size)
+  assert.ok(view.u >= 0 && view.v >= 0 && view.u + view.size <= 1 + 1e-12 && view.v + view.size <= 1 + 1e-12)
+  // Every callout is still inside, with its own margin.
+  for (const c of cluster) {
+    const [u, v] = worldToImage(ASCENT, c.x, c.y)
+    assert.ok(u - 0.06 >= view.u - 1e-12 && u + 0.06 <= view.u + view.size + 1e-12, `${c.name} u`)
+    assert.ok(v - 0.06 >= view.v - 1e-12 && v + 0.06 <= view.v + view.size + 1e-12, `${c.name} v`)
+  }
+  // A map with an outline and no callouts (the fallback registry) is framed by the outline.
+  const bare = calloutViewport([], ASCENT, 0.06, [0.2, 0.3, 0.7, 0.8])
+  assert.ok(Math.abs(bare.size - 0.54) < 1e-12 && Math.abs(bare.u - 0.18) < 1e-12 && Math.abs(bare.v - 0.28) < 1e-12)
+})

@@ -68,6 +68,19 @@ map lives in a 1000-unit square cropped to its callouts and turned by
 longer one; zoomed in, the view is clamped inside the square so the map runs
 edge to edge and panning reveals the rest.
 
+**The square holds the whole playable area** (2026-11-30). A callout is the
+middle of its place, not its edge, so the square that held every callout and
+6 % around them left the ends of some places out: on Sunset 8 m of A Elbow and
+10 m at the back of the defenders' spawn, and a few metres on Fracture, Haven,
+Corrode, Bind and Split. `calloutViewport` now also takes the map's `extent`,
+the box of its playable outline in image units (`src/lib/mapExtents.ts`, by
+map uuid), and holds it with 2 % to spare; `sceneViewport` passes it for the
+map it is given (`SceneMap.uuid`). The 13 outlines are read from the game's
+own minimap pictures (13.10), which share the framing of valorant-api's
+display icons. A map with no outline listed is framed by its callouts alone.
+Maps are drawn at 90 to 100 % of the size they had. Nothing saved depends on
+the square: positions are callouts or image units.
+
 Map art: the Riot `displayIcon` drawn through an SVG filter that turns its grey
 walls teal on the navy backdrop (`#0B1220`): `feColorMatrix` mapping luminance
 to about `#2BB3C9`, then the image at opacity 0.85. Callout labels `#5B8A98`,

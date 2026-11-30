@@ -28,6 +28,7 @@ import {
   type Team,
   type UtilityKind,
 } from './playDoc.ts'
+import { mapExtent } from './mapExtents.ts'
 import { turnPoint, worldToImage, type MapTransform, type QuarterTurns, type Viewport } from './replayScene.ts'
 
 export type { QuarterTurns }
@@ -40,6 +41,8 @@ export const VIEW_SIZE = 1000
 
 /** The part of `GameMap` the scene needs. */
 export interface SceneMap {
+  /** Which map it is, when known: what its playable outline is looked up by (`mapExtents.ts`). */
+  uuid?: string
   transform: MapTransform | null
   callouts: MapCallout[]
 }
@@ -134,9 +137,13 @@ export function cmToView(cm: number, transform: MapTransform | null, view: Viewp
   return ((cm * scale) / view.size) * VIEW_SIZE
 }
 
-/** The square of the image the minimap shows. The whole image when the map cannot be placed. */
+/**
+ * The square of the image the minimap shows: every callout and, for a map
+ * whose outline is known, the whole of its playable area. The whole image
+ * when the map cannot be placed.
+ */
 export function sceneViewport(map: SceneMap): Viewport {
-  return map.transform ? calloutViewport(map.callouts, map.transform) : { u: 0, v: 0, size: 1 }
+  return map.transform ? calloutViewport(map.callouts, map.transform, undefined, mapExtent(map.uuid)) : { u: 0, v: 0, size: 1 }
 }
 
 export interface PlacedCallout {

@@ -42,6 +42,7 @@ import {
   type PlayPos,
   type PlayStep,
 } from './playDoc.ts'
+import { mapExtent } from './mapExtents.ts'
 import { worldToImage } from './replayScene.ts'
 
 const ASCENT = { xMultiplier: 0.00007, yMultiplier: -0.00007, xScalarToAdd: 0.813895, yScalarToAdd: 0.573242 }
@@ -124,6 +125,18 @@ test('cmToView scales world cm through |xMultiplier| and the viewport size', () 
 test('sceneViewport is the callout viewport, or the whole image without a transform', () => {
   assert.deepEqual(sceneViewport(MAP), calloutViewport(CALLOUTS, ASCENT))
   assert.deepEqual(sceneViewport({ transform: null, callouts: CALLOUTS }), { u: 0, v: 0, size: 1 })
+})
+
+test('sceneViewport holds the playable outline of a map it knows by its uuid', () => {
+  // Ascent's own uuid: its outline reaches the image's left edge, past these callouts' square.
+  const ascent = '7eaecc1b-4337-bbf6-6ab9-04b8f06b3319'
+  const outline = mapExtent(ascent)!
+  const view = sceneViewport({ ...MAP, uuid: ascent })
+  assert.deepEqual(view, calloutViewport(CALLOUTS, ASCENT, undefined, outline))
+  assert.ok(view.u <= outline[0] && view.v <= outline[1])
+  assert.ok(view.u + view.size >= outline[2] && view.v + view.size >= outline[3])
+  // A map with no outline listed is framed by its callouts alone.
+  assert.deepEqual(sceneViewport({ ...MAP, uuid: 'a-new-map' }), calloutViewport(CALLOUTS, ASCENT))
 })
 
 test('placeCallouts puts every callout at its viewBox point', () => {
