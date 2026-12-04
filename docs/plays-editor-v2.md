@@ -842,6 +842,38 @@ mixing into the competitive data. No migration: it is a `matches` row with
   ignored for a Deathmatch: the link opens the replay mode. A captured step's
   caption ends in "deathmatch" where a competitive one gives the side and result.
 
+### 2.19a Unrated matches
+
+Unrated matches are synced and reviewed like competitive ones, and kept out of
+the competitive numbers. No migration: an Unrated match is a `matches` row with
+`mode = 'Unrated'`, the name Henrik gives the queue, and every column means
+what it does on a competitive row.
+
+- **Sync.** Load Latest asks Henrik for both queues (`SYNCED_QUEUES`: the last
+  five of each, one request per queue; one queue failing does not cost the
+  other its matches). The Debrief's "last match" is the later of the two.
+- **Competitive stays competitive.** The readers of §2.19 now filter
+  `.not('mode', 'in', NOT_COMPETITIVE)`, which leaves out Deathmatch and
+  Unrated: Home and the Map Hub, the Match Library's competitive list, the
+  Match Context card and the playbook index's per-map counts. The match report's
+  trend already compares within one `mode`, so an Unrated report trends against
+  Unrated reports only.
+- **Match Library.** A Competitive / Unrated / Deathmatch toggle under the
+  title, each pill shown while its category has a match. The Unrated view is
+  the competitive page over the Unrated matches (their own query, latest 50):
+  the same counts, filters, act recap and cards. Home's filtered links open the
+  competitive view.
+- **Review and report.** Unchanged, by `match_id`. The recap header reads
+  "Unrated" beside the date (`queueTag`); a competitive match carries no word.
+- **Search.** The match search lists Unrated matches too, each marked
+  "Unrated", and "unrated" is a search word.
+- **Picker** (§2.7). An Unrated pill joins the toggle when an Unrated match has
+  a replay; inside it the list, the filters and Win / Loss work as in the
+  competitive one.
+- **Not checked yet.** An Unrated 12-12 ends in one sudden-death round, not
+  overtime; `roundSides.ts` reads round 25 as the first overtime round. No
+  13-12 Unrated match was at hand to check the sides of that round against.
+
 ### 2.20 Deathmatch: the video, and the best angles
 
 Two additions to a Deathmatch's replay panel (§2.19), both in the right-hand

@@ -5,7 +5,7 @@ import { useGameContent } from '../../hooks/useGameContent'
 import { useResource } from '../../hooks/useResource'
 import { agentImageFor, mapImageFor } from '../../lib/gameContent'
 import { formatScore } from '../../lib/homeStats'
-import { deathmatchPlacement, isDeathmatchMode, placementLabel, type MatchCategory } from '../../lib/matchModes'
+import { deathmatchPlacement, isDeathmatchMode, isUnratedMode, placementLabel, type MatchCategory } from '../../lib/matchModes'
 import { isDeathmatchBundle, type ReplayBundle } from '../../lib/replayBundle'
 import { filterReplayMatches, inCategory, isFiltering, NO_REPLAY_FILTER, replayFilterOptions, type ReplayFilter } from '../../lib/replayFilters'
 import { replayMatchesResource, replayRoundToPlay, type ReplayMatch } from '../../lib/replayMatches'
@@ -97,6 +97,7 @@ export default function ReplayPicker({ currentMap, hasElements, onLoad, onPlay }
   const shown = useMemo(() => filterReplayMatches(rows, filter), [rows, filter])
   const categoryRows = useMemo(() => inCategory(rows, filter.category), [rows, filter.category])
   const hasDeathmatch = useMemo(() => rows.some(m => isDeathmatchMode(m.mode)), [rows])
+  const hasUnrated = useMemo(() => rows.some(m => isUnratedMode(m.mode)), [rows])
 
   const current = loaded && loaded.matchId === matchId ? loaded : null
   const bundle = current?.bundle ?? null
@@ -264,17 +265,24 @@ export default function ReplayPicker({ currentMap, hasElements, onLoad, onPlay }
   // A category of its own: the other filters start over in it.
   const pickCategory = (category: MatchCategory) => setFilterState({ ...NO_REPLAY_FILTER, category })
   const deathmatches = filter.category === 'deathmatch'
+  const categoryButton = (category: MatchCategory, label: string) => (
+    <button
+      type="button"
+      onClick={() => pickCategory(category)}
+      aria-pressed={filter.category === category}
+      className={resultButton(filter.category === category, 'text-val-cyan border-val-cyan/40 bg-val-cyan/15')}
+    >
+      {label}
+    </button>
+  )
 
   return (
     <div className="space-y-2">
-      {hasDeathmatch && (
+      {(hasUnrated || hasDeathmatch) && (
         <div role="group" aria-label="Match category" className="flex gap-1">
-          <button type="button" onClick={() => pickCategory('competitive')} aria-pressed={!deathmatches} className={resultButton(!deathmatches, 'text-val-cyan border-val-cyan/40 bg-val-cyan/15')}>
-            Competitive
-          </button>
-          <button type="button" onClick={() => pickCategory('deathmatch')} aria-pressed={deathmatches} className={resultButton(deathmatches, 'text-val-cyan border-val-cyan/40 bg-val-cyan/15')}>
-            Deathmatch
-          </button>
+          {categoryButton('competitive', 'Competitive')}
+          {hasUnrated && categoryButton('unrated', 'Unrated')}
+          {hasDeathmatch && categoryButton('deathmatch', 'Deathmatch')}
         </div>
       )}
       <div className="grid grid-cols-2 gap-1.5">

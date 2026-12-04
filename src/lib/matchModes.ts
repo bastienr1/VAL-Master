@@ -2,10 +2,15 @@
  * Which kind of match a `matches` row is (docs/plays-editor-v2.md §2.19).
  *
  * Every row used to be a competitive match, and most readers still want only
- * those: they filter on `mode` with `DEATHMATCH_MODE`. A Deathmatch row keeps
+ * those: they filter on `mode` with `NOT_COMPETITIVE`. A Deathmatch row keeps
  * the competitive columns but means something else by them: `result` is 'W'
  * for first place, `score` is "<placement>/<players>", and the round counts,
  * ACS, KPR and DPR are 0.
+ *
+ * An Unrated row means what a competitive one does, column for column. It is
+ * kept apart all the same (§2.19a): Home's numbers, the Playbook counts and
+ * the competitive lists are about ranked play, and an Unrated match has a list
+ * of its own beside them.
  *
  * Pure, no imports, so `node --test` can check it.
  */
@@ -13,15 +18,37 @@
 /** `matches.mode` of a free-for-all Deathmatch. */
 export const DEATHMATCH_MODE = 'Deathmatch'
 
-export type MatchCategory = 'competitive' | 'deathmatch'
+/** `matches.mode` of an Unrated match, as Henrik names the queue. */
+export const UNRATED_MODE = 'Unrated'
+
+/**
+ * The modes a competitive reader leaves out, as a PostgREST `in` list:
+ * `.not('mode', 'in', NOT_COMPETITIVE)`.
+ */
+export const NOT_COMPETITIVE = `("${DEATHMATCH_MODE}","${UNRATED_MODE}")`
+
+/** The queues Load Latest pulls from Henrik, by Henrik's `mode` parameter. */
+export const SYNCED_QUEUES = ['competitive', 'unrated'] as const
+
+export type MatchCategory = 'competitive' | 'unrated' | 'deathmatch'
 
 export function isDeathmatchMode(mode: string | null | undefined): boolean {
   return typeof mode === 'string' && mode.trim().toLowerCase() === DEATHMATCH_MODE.toLowerCase()
 }
 
-/** Anything not a Deathmatch counts as competitive, a row with no mode included. */
+export function isUnratedMode(mode: string | null | undefined): boolean {
+  return typeof mode === 'string' && mode.trim().toLowerCase() === UNRATED_MODE.toLowerCase()
+}
+
+/** Anything neither a Deathmatch nor Unrated counts as competitive, a row with no mode included. */
 export function matchCategory(mode: string | null | undefined): MatchCategory {
-  return isDeathmatchMode(mode) ? 'deathmatch' : 'competitive'
+  if (isDeathmatchMode(mode)) return 'deathmatch'
+  return isUnratedMode(mode) ? 'unrated' : 'competitive'
+}
+
+/** The word a match carries wherever it is shown outside its own list: "Unrated", or null for a competitive match. */
+export function queueTag(mode: string | null | undefined): string | null {
+  return isUnratedMode(mode) ? UNRATED_MODE : null
 }
 
 /** A Deathmatch row's score, "1/12": where the player placed, of how many. Null for any other form. */

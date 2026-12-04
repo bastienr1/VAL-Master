@@ -1,6 +1,7 @@
 import type { Match } from './types'
 import type { PlayerConfig } from './profile'
 import { loadGameContent, getAgentRole } from './gameContent'
+import { SYNCED_QUEUES } from './matchModes'
 
 const HENRIK_API_KEY = import.meta.env.VITE_HENRIK_API_KEY
 
@@ -296,7 +297,20 @@ export async function fetchRecentMatches(
   return results
 }
 
+/** The player's last match, competitive or Unrated, whichever was played later. */
 export async function fetchLastMatch(player: PlayerConfig): Promise<HenrikMatchResult | null> {
-  const matches = await fetchRecentMatches(player, 1, 'competitive')
-  return matches[0] ?? null
+  const fetched = await Promise.allSettled(SYNCED_QUEUES.map(queue => fetchRecentMatches(player, 1, queue)))
+  const failed = fetched.filter(queue => queue.status === 'rejected')
+  if (failed.length === fetched.length) throw failed[0].reason
+  const latest = fetched.flatMap(queue => (queue.status === 'fulfilled' ? queue.value.slice(0, 1) : []))
+  latest.sort((a, b) => startedAt(b) - startedAt(a))
+  return latest[0] ?? null
+}
+
+/** When a match started, in ms: the payload's own clock where it has one, `match_date` otherwise. */
+function startedAt(result: HenrikMatchResult): number {
+  const metadata = result.raw?.metadata ?? {}
+  if (typeof metadata.game_start === 'number') return metadata.game_start * 1000
+  const parsed = Date.parse(metadata.started_at ?? result.match.match_date)
+  return Number.isNaN(parsed) ? 0 : parsed
 }

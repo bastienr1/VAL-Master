@@ -1,6 +1,6 @@
 /**
  * The filters of "From a replay" (docs/plays-editor-v2.md §2.7, §2.19): the
- * category (competitive or Deathmatch), then agent, map and win or loss, over
+ * category (competitive, Unrated or Deathmatch), then agent, map and win or loss, over
  * the user's matches that have a replay.
  *
  * Pure, so `node --test` can check it.
@@ -11,7 +11,7 @@ import { matchCategory, type MatchCategory } from './matchModes.ts'
 export type ResultFilter = 'W' | 'L' | null
 
 export interface ReplayFilter {
-  /** Which matches are listed at all; competitive unless a Deathmatch is picked. */
+  /** Which matches are listed at all; competitive unless Unrated or Deathmatch is picked. */
   category: MatchCategory
   /** An agent's name, '' for any. */
   agent: string

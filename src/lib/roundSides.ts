@@ -8,7 +8,10 @@
  * round with Red attacking first. Checked against who planted the spike in real
  * payloads, overtime included.
  *
- * Only competitive matches are synced, so the 12-round half is the only one.
+ * Competitive and Unrated matches are synced, both with 12-round halves. An
+ * Unrated match has no overtime: 12-12 is settled by one sudden-death round,
+ * round 25, which this reads as the first overtime round (Red attacking). That
+ * one round is not checked against a real payload yet.
  */
 
 export type RoundSide = 'attack' | 'defense'

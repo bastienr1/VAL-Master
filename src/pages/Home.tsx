@@ -63,14 +63,14 @@ function NoMatchesCard({ hasRiotId }: { hasRiotId: boolean }) {
       <Swords className="w-12 h-12 text-text-muted mb-4" />
       <h2 className="text-xl font-heading font-bold mb-1">No matches yet</h2>
       {hasRiotId ? (
-        <p className="text-text-secondary text-sm">Hit Load Latest to sync your competitive matches.</p>
+        <p className="text-text-secondary text-sm">Hit Load Latest to sync your matches.</p>
       ) : (
         <p className="text-text-secondary text-sm">
           Set your Riot ID in{' '}
           <Link to="/settings" className="text-val-cyan hover:underline">
             Settings
           </Link>
-          , then hit Load Latest to sync your competitive matches.
+          , then hit Load Latest to sync your matches.
         </p>
       )}
     </section>
