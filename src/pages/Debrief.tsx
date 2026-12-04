@@ -83,7 +83,7 @@ export default function Debrief() {
       }
       const data = await fetchLastMatch(player)
       if (!data) {
-        setMatchError('No recent competitive match found. You can fill in the details manually.')
+        setMatchError('No recent match found. You can fill in the details manually.')
         setLoadingMatch(false)
         return
       }

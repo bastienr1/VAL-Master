@@ -4,7 +4,18 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEATHMATCH_MODE, deathmatchPlacement, isDeathmatchMode, matchCategory, ordinal, placementLabel } from './matchModes.ts'
+import {
+  DEATHMATCH_MODE,
+  NOT_COMPETITIVE,
+  UNRATED_MODE,
+  deathmatchPlacement,
+  isDeathmatchMode,
+  isUnratedMode,
+  matchCategory,
+  ordinal,
+  placementLabel,
+  queueTag,
+} from './matchModes.ts'
 
 test('a Deathmatch is known whatever its case or spacing', () => {
   assert.equal(isDeathmatchMode(DEATHMATCH_MODE), true)
@@ -17,11 +28,36 @@ test('a Deathmatch is known whatever its case or spacing', () => {
   assert.equal(isDeathmatchMode(undefined), false)
 })
 
-test('everything that is not a Deathmatch is competitive', () => {
+test('an Unrated match is known whatever its case or spacing', () => {
+  assert.equal(isUnratedMode(UNRATED_MODE), true)
+  assert.equal(isUnratedMode(' unrated '), true)
+  assert.equal(isUnratedMode('UNRATED'), true)
+  assert.equal(isUnratedMode('Competitive'), false)
+  assert.equal(isUnratedMode('Deathmatch'), false)
+  assert.equal(isUnratedMode(''), false)
+  assert.equal(isUnratedMode(null), false)
+  assert.equal(isUnratedMode(undefined), false)
+})
+
+test('everything that is neither a Deathmatch nor Unrated is competitive', () => {
   assert.equal(matchCategory('Deathmatch'), 'deathmatch')
+  assert.equal(matchCategory('Unrated'), 'unrated')
+  assert.equal(matchCategory('unrated'), 'unrated')
   assert.equal(matchCategory('Competitive'), 'competitive')
   assert.equal(matchCategory(null), 'competitive')
   assert.equal(matchCategory(undefined), 'competitive')
+})
+
+test('only an Unrated match carries a queue word', () => {
+  assert.equal(queueTag('Unrated'), 'Unrated')
+  assert.equal(queueTag('unrated'), 'Unrated')
+  assert.equal(queueTag('Competitive'), null)
+  assert.equal(queueTag('Deathmatch'), null)
+  assert.equal(queueTag(null), null)
+})
+
+test('a competitive reader leaves out Deathmatch and Unrated by their stored names', () => {
+  assert.equal(NOT_COMPETITIVE, '("Deathmatch","Unrated")')
 })
 
 test('a placement reads from the "1/12" score, nothing else', () => {

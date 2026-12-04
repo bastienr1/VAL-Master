@@ -3,6 +3,7 @@ import { Target, Crosshair, Swords, Percent, ChevronUp, ChevronDown } from 'luci
 import { mapImageFor, agentImageFor } from '../lib/gameContent'
 import GameImage from './GameImage'
 import TrnReportLink from './TrnReportLink'
+import { queueTag } from '../lib/matchModes'
 import type { Match } from '../lib/types'
 
 interface MatchRecapHeaderProps {
@@ -50,6 +51,8 @@ export default function MatchRecapHeader({ match }: MatchRecapHeaderProps) {
   const date = new Date(match.match_date)
   const dateStr = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
   const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+  // "Unrated" beside the date; a competitive match carries no word.
+  const queue = queueTag(match.mode)
 
   if (mode === 'collapsed') {
     return (
@@ -65,6 +68,12 @@ export default function MatchRecapHeader({ match }: MatchRecapHeaderProps) {
           <span className="text-text-muted">·</span>
           <span className="text-text-secondary">{match.map}</span>
           <span className="text-text-muted">·</span>
+          {queue && (
+            <>
+              <span className="text-val-yellow/80">{queue}</span>
+              <span className="text-text-muted">·</span>
+            </>
+          )}
           <span className={`font-stats ${resultColor}`}>{match.score}</span>
           <span className="text-text-muted">·</span>
           <span className={`font-bold tracking-widest text-[10px] ${resultColor}`}>{resultLabel}</span>
@@ -107,7 +116,10 @@ export default function MatchRecapHeader({ match }: MatchRecapHeaderProps) {
             <div className="font-heading text-base font-medium text-text-primary leading-tight">
               {match.agent} on {match.map}
             </div>
-            <div className="text-xs text-text-muted">{dateStr} · {timeStr}</div>
+            <div className="text-xs text-text-muted">
+              {queue && <span className="text-val-yellow/80">{queue} · </span>}
+              {dateStr} · {timeStr}
+            </div>
           </div>
         </div>
 

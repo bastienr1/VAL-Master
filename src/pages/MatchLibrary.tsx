@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { MATCHES_SYNCED_EVENT } from '../lib/loadLatest'
-import { DEATHMATCH_MODE, deathmatchPlacement, placementLabel, type MatchCategory } from '../lib/matchModes'
+import { DEATHMATCH_MODE, NOT_COMPETITIVE, UNRATED_MODE, deathmatchPlacement, placementLabel, type MatchCategory } from '../lib/matchModes'
 import { useLoadLatest } from '../hooks/useLoadLatest'
 import { mapImageFor, agentImageFor } from '../lib/gameContent'
 import { useGameContent } from '../hooks/useGameContent'
@@ -327,10 +327,12 @@ export default function MatchLibrary() {
   const [searchParams] = useSearchParams()
   const { registry } = useGameContent()
   const { sync: handleSync, syncing, player } = useLoadLatest()
-  const [matches, setMatches] = useState<Match[]>([])
+  const [competitive, setCompetitive] = useState<Match[]>([])
+  // Unrated matches are listed apart (§2.19a): the same page as the competitive one, over its own matches.
+  const [unrated, setUnrated] = useState<Match[]>([])
   // Deathmatches are listed apart (§2.19): never in the competitive list, its counts or filters.
   const [deathmatches, setDeathmatches] = useState<DeathmatchMatch[]>([])
-  const [category, setCategory] = useState<MatchCategory>('competitive')
+  const [picked, setCategory] = useState<MatchCategory>('competitive')
   const [loading, setLoading] = useState(true)
   const [resultFilter, setResultFilter] = useState<'all' | 'W' | 'L' | 'draw'>('all')
   // Seeded from ?map= / ?agent= / ?act= so Home can link to a filtered library.
@@ -359,20 +361,32 @@ export default function MatchLibrary() {
         .from('matches')
         .select('*')
         .eq('user_id', user.id)
-        .neq('mode', DEATHMATCH_MODE)
+        .not('mode', 'in', NOT_COMPETITIVE)
         .order('match_date', { ascending: false })
-      // A query of their own, so Deathmatches never take a place among the latest 50.
+      // Queries of their own, so neither Unrated matches nor Deathmatches take a place among the latest 50.
+      const unratedQuery = supabase
+        .from('matches')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('mode', UNRATED_MODE)
+        .order('match_date', { ascending: false })
       const deathmatchQuery = supabase
         .from('matches')
         .select(DEATHMATCH_COLUMNS)
         .eq('user_id', user.id)
         .eq('mode', DEATHMATCH_MODE)
         .order('match_date', { ascending: false })
-      const [{ data, error }, deathmatchResult] = await Promise.all([openedFiltered ? query : query.limit(50), deathmatchQuery])
+      const [{ data, error }, unratedResult, deathmatchResult] = await Promise.all([
+        openedFiltered ? query : query.limit(50),
+        openedFiltered ? unratedQuery : unratedQuery.limit(50),
+        deathmatchQuery,
+      ])
+      if (unratedResult.error) console.error('Failed to load unrated matches:', unratedResult.error)
+      else setUnrated((unratedResult.data ?? []) as Match[])
       if (deathmatchResult.error) console.error('Failed to load deathmatches:', deathmatchResult.error)
       else setDeathmatches((deathmatchResult.data ?? []) as DeathmatchMatch[])
       if (error) throw error
-      setMatches(data || [])
+      setCompetitive(data || [])
     } catch (err) {
       console.error('Failed to load matches:', err)
     } finally {
@@ -389,6 +403,12 @@ export default function MatchLibrary() {
     window.addEventListener(MATCHES_SYNCED_EVENT, loadMatches)
     return () => window.removeEventListener(MATCHES_SYNCED_EVENT, loadMatches)
   }, [loadMatches])
+
+  // The category shown: the one picked while it has matches, the competitive page otherwise.
+  const category: MatchCategory =
+    (picked === 'unrated' && unrated.length > 0) || (picked === 'deathmatch' && deathmatches.length > 0) ? picked : 'competitive'
+  // Everything below the header reads `matches`: the Unrated list in its category, the competitive one otherwise.
+  const matches = category === 'unrated' ? unrated : competitive
 
   const playedMaps = [...new Set(matches.map((m) => m.map))].sort()
   const playedAgents = [...new Set(matches.map((m) => m.agent))].sort()
@@ -435,7 +455,7 @@ export default function MatchLibrary() {
     resultFilter !== 'all' || mapFilter !== 'all' || agentFilter !== 'all' || actFilter !== 'all'
 
   // The Deathmatch view, while there is one to show; otherwise the page as it always was.
-  const showDeathmatches = category === 'deathmatch' && deathmatches.length > 0
+  const showDeathmatches = category === 'deathmatch'
   const categoryPill = (value: MatchCategory, label: string) => (
     <button
       onClick={() => setCategory(value)}
@@ -488,10 +508,11 @@ export default function MatchLibrary() {
               to sync your matches.
             </p>
           )}
-          {deathmatches.length > 0 && (
+          {(unrated.length > 0 || deathmatches.length > 0) && (
             <div role="group" aria-label="Match category" className="mt-3 inline-flex bg-bg-card rounded-lg p-1">
               {categoryPill('competitive', 'Competitive')}
-              {categoryPill('deathmatch', 'Deathmatch')}
+              {unrated.length > 0 && categoryPill('unrated', 'Unrated')}
+              {deathmatches.length > 0 && categoryPill('deathmatch', 'Deathmatch')}
             </div>
           )}
         </div>
@@ -508,7 +529,7 @@ export default function MatchLibrary() {
         </ul>
       ) : (
       <>
-      {/* The competitive view, down to the match grid: the page as it always was. */}
+      {/* The competitive view, down to the match grid: the page as it always was. The Unrated one is the same, over its own matches. */}
       {/* Filter bar */}
       <div className="flex items-center gap-3 flex-wrap">
         {/* Result pills */}
@@ -698,7 +719,7 @@ export default function MatchLibrary() {
           <h2 className="text-xl font-heading font-bold mb-2">No matches yet</h2>
           <p className="text-text-secondary text-sm mb-6">
             {player
-              ? 'Hit Load Latest to sync your recent competitive matches.'
+              ? 'Hit Load Latest to sync your recent matches.'
               : 'Set your Riot ID in Settings to sync your matches.'}
           </p>
           <button
@@ -737,7 +758,7 @@ export default function MatchLibrary() {
           ))}
         </div>
       )}
-      {/* End of the competitive view. */}
+      {/* End of the competitive (or Unrated) view. */}
       </>
       )}
     </div>

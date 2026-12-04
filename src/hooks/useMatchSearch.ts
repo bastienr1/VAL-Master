@@ -17,7 +17,7 @@ export function useMatchSearch() {
         return
       }
 
-      // Competitive only: every pick leads to a match review.
+      // Competitive and Unrated: every pick leads to a match review, which a Deathmatch does not have.
       const { data, error } = await supabase
         .from('matches')
         .select('*')
@@ -38,7 +38,7 @@ export function useMatchSearch() {
     const q = query.trim().toLowerCase()
     if (!q) return matches
     return matches.filter(m => {
-      const haystack = `${m.map} ${m.agent} ${m.score}`.toLowerCase()
+      const haystack = `${m.map} ${m.agent} ${m.score} ${m.mode ?? ''}`.toLowerCase()
       return haystack.includes(q)
     })
   }, [matches])

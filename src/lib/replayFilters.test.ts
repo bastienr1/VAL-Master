@@ -14,6 +14,9 @@ const MATCHES = [
   // Deathmatches: listed in their own category only.
   { id: 5, agent: 'Jett', map: 'Lotus', result: 'W' as const, mode: 'Deathmatch' },
   { id: 6, agent: 'Fade', map: 'Haven', result: 'L' as const, mode: 'deathmatch' },
+  // Unrated matches: listed in their own category only.
+  { id: 8, agent: 'Raze', map: 'Breeze', result: 'W' as const, mode: 'Unrated' },
+  { id: 9, agent: 'Fade', map: 'Split', result: 'L' as const, mode: 'unrated' },
 ]
 const ids = (filter: Partial<typeof NO_REPLAY_FILTER>) => filterReplayMatches(MATCHES, { ...NO_REPLAY_FILTER, ...filter }).map(m => m.id)
 
@@ -48,10 +51,19 @@ test('the Deathmatch category lists the Deathmatches only, and the other filters
   assert.equal(isFiltering({ ...NO_REPLAY_FILTER, category: 'deathmatch' }), false)
 })
 
+test('the Unrated category lists the Unrated matches only, and every filter applies inside it', () => {
+  assert.deepEqual(ids({ category: 'unrated' }), [8, 9])
+  assert.deepEqual(ids({ category: 'unrated', agent: 'Fade' }), [9])
+  assert.deepEqual(ids({ category: 'unrated', result: 'W' }), [8])
+  assert.equal(isFiltering({ ...NO_REPLAY_FILTER, category: 'unrated' }), false)
+  assert.deepEqual(replayFilterOptions(MATCHES, 'unrated'), { agents: ['Fade', 'Raze'], maps: ['Breeze', 'Split'] })
+})
+
 test('a row with no mode is competitive', () => {
   const rows = [{ agent: 'Omen', map: 'Bind', result: 'W' as const }, { agent: 'Omen', map: 'Bind', result: 'W' as const, mode: null }]
   assert.equal(inCategory(rows, 'competitive').length, 2)
   assert.equal(inCategory(rows, 'deathmatch').length, 0)
+  assert.equal(inCategory(rows, 'unrated').length, 0)
 })
 
 test('the dropdowns offer each agent and map of the category once, by name', () => {

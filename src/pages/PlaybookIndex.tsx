@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BookOpen, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { DEATHMATCH_MODE } from '../lib/matchModes'
+import { NOT_COMPETITIVE } from '../lib/matchModes'
 import { formatTimestamp } from '../lib/playbookParser'
 import { useGameContent } from '../hooks/useGameContent'
 import { usePlaybooks } from '../hooks/usePlaybooks'
@@ -20,7 +20,7 @@ function useMatchCountsByMap() {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { data, error } = await supabase.from('matches').select('map').eq('user_id', user.id).neq('mode', DEATHMATCH_MODE)
+      const { data, error } = await supabase.from('matches').select('map').eq('user_id', user.id).not('mode', 'in', NOT_COMPETITIVE)
       if (cancelled) return
       if (error) {
         console.error('[PlaybookIndex] match counts failed', error)

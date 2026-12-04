@@ -5,6 +5,7 @@ import { BookOpen, Map as MapIcon, Search, Swords } from 'lucide-react'
 import { usePlaybooks } from '../hooks/usePlaybooks'
 import { useMatchSearch } from '../hooks/useMatchSearch'
 import { useGameContent } from '../hooks/useGameContent'
+import { queueTag } from '../lib/matchModes'
 
 type ResultType = 'playbook' | 'match' | 'map'
 
@@ -82,13 +83,14 @@ export default function GlobalSearchBar() {
       ...matches.map(m => {
         const date = new Date(m.match_date)
         const short = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        const queue = queueTag(m.mode)
         return {
           type: 'match' as const,
           id: m.id,
           label: `${m.map} · ${m.agent}`,
-          sub: `${m.score} ${m.result} · ${short}`,
+          sub: `${m.score} ${m.result} · ${queue ? `${queue} · ` : ''}${short}`,
           route: `/review/${m.match_id}`,
-          keywords: `${m.map} ${m.agent} ${m.score} ${short} ${m.match_date.slice(0, 10)}`,
+          keywords: `${m.map} ${m.agent} ${m.score} ${short} ${m.match_date.slice(0, 10)} ${queue ?? ''}`,
         }
       }),
       ...(registry ? [...registry.maps.byId.values()] : []).map(map => ({

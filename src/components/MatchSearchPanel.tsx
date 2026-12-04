@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { useMatchSearch } from '../hooks/useMatchSearch'
+import { queueTag } from '../lib/matchModes'
 import type { Match } from '../lib/types'
 
 interface MatchSearchPanelProps {
@@ -142,6 +143,7 @@ export default function MatchSearchPanel({ isOpen, onClose, initialQuery }: Matc
                       </div>
                     </div>
                     <div className="text-[10px] text-text-muted mt-0.5">
+                      {queueTag(m.mode) && <span className="text-val-yellow/80">{queueTag(m.mode)} · </span>}
                       {relativeDate(m.match_date)}
                     </div>
                   </button>
