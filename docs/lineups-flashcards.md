@@ -11,17 +11,25 @@ back is how to get it there.
 One sheet, after Bastien's mockup (2026-12-05): the question on top, the answer
 under it, revealed in place rather than flipped.
 
-**The look.** The agent's colour (`agentColor`, made vivid: the game's backdrop
-colours are dark) frames the pictures, fills the slanted tabs and two slashes
-behind the card; the agent's full portrait sits top right, fading out above the
-landing picture. Titles are in the app's own display font (Barlow Condensed italic, upper case), not a new one.
-Pictures sit in slanted frames (`Frame`).
+**The look** (second mockup, 2026-12-05), in the app's own fonts:
+- behind the question, the map's painting, top left, fading out: the map
+  page's header art when one is uploaded (`mapheader.<uuid>`, then
+  `map.<uuid>` in `art_slots`), else the game's map splash;
+- behind the landing picture, the agent's full portrait with a glow in their
+  colour, and two slashes in it;
+- the agent's colour (`agentColor`, made vivid: the game's backdrop colours
+  are dark) fills the slanted tabs; frames and lines glow in that colour
+  lifted towards cyan (`--glow`);
+- cut-corner boxes (`Chamfer`): the map pill and the card's number, "Lands
+  here", the Answer panel, "Show the answer";
+- red accents: slashes and a line by "Line-up flashcard", a dash before the
+  question, a hatch bottom left, a mark on the Answer panel.
 
-**Top row:** "Line-up flashcard", then the map and side in a pill and the card's
-number in the deck (`3 / 9`; "Again" when it came back).
+**Over the landing picture:** the map and side in a pill and the card's number
+in the deck (`3 / 9`; "Again" when it came back).
 
 **The question** (left on a wide screen, first on a phone):
-- the wordmark "Line-up / Flashcard" (wide screens only);
+- "Line-up flashcard" with its red marks, under the map's painting;
 - the **Question** tab and the purpose as a red tag;
 - the title, large;
 - "Where do you stand, and where do you aim?"
@@ -87,6 +95,10 @@ purpose it is on; the deck's Library tab carries them back.
   write in `lineups.ts`.
 
 ## Checked
+
+2026-12-05, second mockup: Haven (his uploaded painting), Abyss (the game's
+splash), at 1440 px before and after the reveal, and on a phone (375 px, no
+sideways scroll).
 
 2026-12-05, after the mockup restyle, signed in, on the Abyss deck: the card at
 1440 px (question left, landing right, Sova's portrait and slashes in a vivid

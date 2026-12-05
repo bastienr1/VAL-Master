@@ -1,12 +1,14 @@
 import { useEffect, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Image as ImageIcon, MapPin, RotateCcw, Shuffle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, Image as ImageIcon, MapPin, RotateCcw, Shuffle } from 'lucide-react'
 import EmptyLine from '../components/EmptyLine'
 import LineupsHeader from '../components/lineups/LineupsHeader'
 import PurposeChips from '../components/PurposeChips'
 import AgentIcon from '../components/play/AgentIcon'
 import { useGameContent } from '../hooks/useGameContent'
 import { useResource } from '../hooks/useResource'
+import { useArtSlotRows } from '../hooks/useArtSlot'
+import { mapHeaderSlotKey, mapSlotKey } from '../lib/artSlots'
 import { agentColor } from '../lib/gameContent'
 import { SLOT_KEYS } from '../lib/agentAbilities'
 import {
@@ -77,13 +79,42 @@ function inkOn(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#0A0E17' : '#FFFFFF'
 }
 
-/** A slanted frame in the agent's colour, as on the card's pictures. */
+/** The map's painting behind a card: the header art if uploaded, else the map's, else the game's splash. */
+interface MapArt {
+  url: string
+  /** object-position, 0–1. */
+  x: number
+  y: number
+}
+
+/** A box with two cut corners and a thin line in `line`, as on the card's labels and panels. */
+function Chamfer({ cut = 10, line = 'var(--glow)', fill = 'rgba(8,12,22,0.88)', className = '', innerClassName = '', children }: {
+  cut?: number
+  line?: string
+  fill?: string
+  className?: string
+  innerClassName?: string
+  children: ReactNode
+}) {
+  const clipPath = `polygon(${cut}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, 0 100%, 0 ${cut}px)`
+  return (
+    <div className={`relative ${className}`} style={{ clipPath, background: line, padding: 1.5 }}>
+      <div className={`h-full w-full ${innerClassName}`} style={{ clipPath, background: fill }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** A slanted frame with a glowing line, as on the card's pictures. */
 function Frame({ slant = 5, className = '', children }: { slant?: number; className?: string; children: ReactNode }) {
   const clipPath = `polygon(${slant}% 0, 100% 0, ${100 - slant}% 100%, 0 100%)`
   return (
-    <div className={`relative ${className}`} style={{ clipPath, background: 'linear-gradient(135deg, var(--agent), color-mix(in srgb, var(--agent) 25%, transparent))' }}>
-      <div className="absolute inset-[2px] overflow-hidden bg-bg-primary" style={{ clipPath }}>
-        {children}
+    <div className={`relative ${className}`} style={{ filter: 'drop-shadow(0 0 10px color-mix(in srgb, var(--glow) 45%, transparent))' }}>
+      <div className="absolute inset-0" style={{ clipPath, background: 'linear-gradient(135deg, var(--glow), var(--agent) 55%, color-mix(in srgb, var(--glow) 70%, transparent))' }}>
+        <div className="absolute inset-[3px] overflow-hidden bg-bg-primary" style={{ clipPath }}>
+          {children}
+        </div>
       </div>
     </div>
   )
@@ -92,8 +123,21 @@ function Frame({ slant = 5, className = '', children }: { slant?: number; classN
 /** A slanted label in the agent's colour: "Question", "Answer", "01". */
 function Tab({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <span className={`inline-block -skew-x-12 ${className}`} style={{ background: 'linear-gradient(90deg, var(--agent), color-mix(in srgb, var(--agent) 70%, #0A0E17))', color: 'var(--agent-ink)' }}>
+    <span
+      className={`inline-block -skew-x-12 ${className}`}
+      style={{ background: 'linear-gradient(90deg, var(--agent), color-mix(in srgb, var(--agent) 65%, #0A0E17))', color: 'var(--agent-ink)', boxShadow: '0 0 14px color-mix(in srgb, var(--agent) 45%, transparent)' }}
+    >
       <span className="inline-block skew-x-12 font-display italic font-extrabold">{children}</span>
+    </span>
+  )
+}
+
+/** Two small red slashes, the card's accent. */
+function RedSlashes({ className = '' }: { className?: string }) {
+  return (
+    <span className={`inline-flex gap-1 ${className}`} aria-hidden="true">
+      <span className="h-[3px] w-3 -skew-x-[40deg] bg-val-red" />
+      <span className="h-[3px] w-3 -skew-x-[40deg] bg-val-red" />
     </span>
   )
 }
@@ -128,19 +172,23 @@ function Shot({ lineup, slot, n, label, extra, zoom }: { lineup: Lineup; slot: L
       <figcaption className="relative -mt-3 flex flex-wrap items-center gap-x-3 min-w-0">
         <Tab className="px-3 py-0.5 text-base sm:text-lg">{String(n).padStart(2, '0')}</Tab>
         <span className="mt-3 text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.35em] text-text-primary whitespace-nowrap">{label}</span>
-        {extra && <span className="basis-full sm:basis-auto mt-1 sm:mt-3 text-sm font-semibold text-[color:var(--agent)] truncate">{extra}</span>}
+        {extra && <span className="basis-full sm:basis-auto mt-1 sm:mt-3 text-sm font-semibold text-[color:var(--glow)] truncate">{extra}</span>}
       </figcaption>
     </figure>
   )
 }
 
-/** The ability, said plainly: its icon in a ring with the agent's, its name and key, the agent. */
+/** The ability, said plainly: its icon in a glowing ring with the agent's, its name and key, the agent. */
 function AbilityBlock({ lineup, ability }: { lineup: Lineup; ability: AbilityInfo }) {
   return (
     <div className="flex items-center gap-4">
       <span
         className="relative shrink-0 w-16 h-16 rounded-full border-2 flex items-center justify-center"
-        style={{ borderColor: 'var(--agent)', background: 'radial-gradient(circle, color-mix(in srgb, var(--agent) 30%, transparent), transparent 70%)' }}
+        style={{
+          borderColor: 'var(--glow)',
+          background: 'radial-gradient(circle, color-mix(in srgb, var(--agent) 35%, transparent), transparent 70%)',
+          boxShadow: '0 0 16px color-mix(in srgb, var(--glow) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--glow) 30%, transparent)',
+        }}
       >
         {ability.icon ? <img src={ability.icon} alt="" className="w-9 h-9 object-contain" /> : <span className="font-stats text-lg">{ability.key}</span>}
         <span className="absolute -bottom-1 -right-2">
@@ -158,22 +206,28 @@ function AbilityBlock({ lineup, ability }: { lineup: Lineup; ability: AbilityInf
 }
 
 /**
- * One line-up as a card, after Bastien's mockup, in the app's own fonts: the question on the left
- * (the name, "Where do you stand, and where do you aim?"), where it lands in
- * a slanted frame on the right, the agent's art and colour behind. Under it
- * the Answer: the ability always shown, then 01 Stand here and 02 Aim here,
- * blurred until revealed, with how to throw it and the note.
+ * One line-up as a card, after Bastien's mockups (docs/lineups-flashcards.md),
+ * in the app's own fonts. The map's painting and the agent's portrait behind;
+ * the question on the left, where it lands in a glowing slanted frame on the
+ * right; under it the Answer: the ability always shown, then 01 Stand here
+ * and 02 Aim here, blurred until revealed, with how to throw it and the note.
  */
-function Flashcard({ lineup, ability, revealed, onReveal, position }: {
+function Flashcard({ lineup, ability, art, revealed, onReveal, position }: {
   lineup: Lineup
   ability: AbilityInfo
+  art: MapArt | null
   revealed: boolean
   onReveal(): void
   position: { n: number; total: number; again: boolean }
 }) {
   const purpose = lineup.purpose ? PURPOSE_LABELS[lineup.purpose] : null
   const parts = recipeParts(lineup)
-  const style = { '--agent': ability.color, '--agent-ink': inkOn(ability.color) } as CSSProperties
+  const style = {
+    '--agent': ability.color,
+    '--agent-ink': inkOn(ability.color),
+    // The frames' line: the agent's colour lifted towards the app's cyan, so it glows.
+    '--glow': `color-mix(in srgb, ${ability.color} 45%, #8EEBFF)`,
+  } as CSSProperties
   const asButton = revealed
     ? {}
     : {
@@ -190,122 +244,138 @@ function Flashcard({ lineup, ability, revealed, onReveal, position }: {
     <article
       {...asButton}
       style={style}
-      className={`group relative overflow-hidden rounded-2xl border bg-[#0b0f1a] outline-none transition-colors ${
-        revealed ? 'border-[color:color-mix(in_srgb,var(--agent)_45%,transparent)]' : 'cursor-pointer border-bg-elevated hover:border-[color:color-mix(in_srgb,var(--agent)_45%,transparent)] focus-visible:border-[color:var(--agent)]'
+      className={`group relative overflow-hidden rounded-2xl border bg-[#0a0f1b] outline-none transition-colors ${
+        revealed ? 'border-[color:color-mix(in_srgb,var(--glow)_35%,transparent)]' : 'cursor-pointer border-white/10 hover:border-[color:color-mix(in_srgb,var(--glow)_40%,transparent)] focus-visible:border-[color:var(--glow)]'
       }`}
     >
-      {/* The agent behind: two slashes in their colour and their portrait, top right. */}
+      {/* Behind: the map's painting top left, the agent's colour in slashes and their portrait top right, a red hatch bottom left. */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        <div className="absolute -right-[10%] -top-[10%] h-[85%] w-[38%] -skew-x-[24deg] opacity-30" style={{ background: 'linear-gradient(180deg, var(--agent), transparent 85%)' }} />
-        <div className="absolute right-[34%] -top-[5%] h-[45%] w-[7%] -skew-x-[24deg] opacity-60" style={{ background: 'linear-gradient(180deg, var(--agent), transparent)' }} />
-        <div className="absolute -right-[4%] bottom-0 h-[55%] w-[9%] -skew-x-[24deg] opacity-25" style={{ background: 'linear-gradient(0deg, var(--agent), transparent)' }} />
+        {art && (
+          <img
+            src={art.url}
+            alt=""
+            className="absolute left-0 top-0 h-[60%] w-[72%] object-cover [mask-image:radial-gradient(ellipse_at_top_left,black_40%,transparent_75%)]"
+            style={{ objectPosition: `${art.x * 100}% ${art.y * 100}%` }}
+          />
+        )}
+        <div className="absolute -right-[10%] -top-[10%] h-[80%] w-[40%] -skew-x-[24deg] opacity-30" style={{ background: 'linear-gradient(180deg, var(--agent), transparent 85%)' }} />
+        <div className="absolute right-[36%] -top-[5%] h-[40%] w-[6%] -skew-x-[24deg] opacity-50" style={{ background: 'linear-gradient(180deg, var(--agent), transparent)' }} />
+        <div className="absolute -right-[4%] bottom-0 h-[50%] w-[9%] -skew-x-[24deg] opacity-25" style={{ background: 'linear-gradient(0deg, var(--agent), transparent)' }} />
         {ability.portrait && (
           <img
             src={ability.portrait}
             alt=""
-            className="absolute top-0 right-[-14%] w-[72%] max-w-[900px] opacity-60 [mask-image:linear-gradient(to_bottom,black_22%,transparent_42%)]"
+            className="absolute -top-[3%] right-[-10%] w-[64%] max-w-[860px] [mask-image:linear-gradient(to_bottom,black_30%,transparent_50%)]"
+            style={{ filter: 'drop-shadow(0 0 24px color-mix(in srgb, var(--agent) 55%, transparent))' }}
           />
         )}
+        <div
+          className="absolute -left-[4%] bottom-[22%] h-[22%] w-[22%] -skew-y-[18deg] opacity-40 [mask-image:linear-gradient(to_right,black,transparent)]"
+          style={{ background: 'repeating-linear-gradient(135deg, #FF4655 0 2px, transparent 2px 9px)' }}
+        />
       </div>
 
       <div className="relative p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Where, and which card of the deck. */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="hidden sm:inline text-xs uppercase tracking-[0.45em] text-text-secondary">Line-up flashcard</span>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-bg-primary/70 backdrop-blur-sm px-3 py-1 text-xs sm:text-sm text-text-secondary">
-              <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-              {lineup.map} · {SIDE_LABELS[lineup.side]}
-            </span>
-            <span className="rounded-full border border-white/10 bg-bg-primary/70 backdrop-blur-sm px-3 py-1 font-stats text-xs sm:text-sm text-text-primary whitespace-nowrap">
-              {position.n} / {position.total}
-            </span>
-            {position.again && <span className="text-xs text-val-yellow">Again</span>}
-          </div>
-        </div>
-
         <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-end">
           {/* The question. */}
-          <div className="space-y-5 min-w-0 lg:self-stretch lg:flex lg:flex-col lg:justify-between">
-            <div className="hidden lg:block">
-              <div className="font-display italic font-extrabold uppercase text-6xl xl:text-7xl leading-none tracking-wide text-text-primary">Line-up</div>
-              <div className="mt-2 flex items-center gap-4 text-xs uppercase tracking-[0.6em] text-text-secondary">
-                Flashcard <span className="h-px w-10" style={{ background: 'var(--agent)' }} />
-              </div>
+          <div className="space-y-4 min-w-0 lg:pb-4">
+            <div className="flex items-center gap-3 pt-[22vw] sm:pt-40 lg:pt-44">
+              <RedSlashes />
+              <span className="text-[10px] sm:text-xs uppercase tracking-[0.45em] text-text-secondary whitespace-nowrap">Line-up flashcard</span>
+              <span className="h-px w-12 bg-val-red/80" aria-hidden="true" />
             </div>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <Tab className="px-5 py-1 text-sm uppercase tracking-[0.35em]">Question</Tab>
-                {purpose && <span className="rounded-md bg-val-red/80 px-2 py-0.5 text-[11px] font-semibold text-white">{purpose}</span>}
-              </div>
-              <h2 className="font-display italic font-extrabold uppercase text-4xl sm:text-5xl leading-none tracking-wide text-text-primary [text-wrap:balance]">{lineup.title}</h2>
-              <p className="flex items-center gap-3 text-base sm:text-lg text-text-primary">
-                <span className="h-px w-8 bg-text-muted" aria-hidden="true" />
-                Where do you stand, and where do you aim?
-              </p>
+            <div className="flex items-center gap-3">
+              <Tab className="px-5 py-1 text-sm uppercase tracking-[0.35em]">Question</Tab>
+              {purpose ? <span className="rounded-md bg-val-red/80 px-2 py-0.5 text-[11px] font-semibold text-white">{purpose}</span> : <RedSlashes />}
             </div>
+            <h2 className="font-display italic font-extrabold uppercase text-4xl sm:text-5xl leading-none tracking-wide text-text-primary [text-wrap:balance] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">{lineup.title}</h2>
+            <p className="flex items-center gap-3 text-base sm:text-lg text-text-primary">
+              <span className="h-[2px] w-8 bg-val-red" aria-hidden="true" />
+              Where do you stand, and where do you aim?
+            </p>
           </div>
 
           {/* Where it lands, under the agent's portrait. */}
-          <div className="relative lg:pt-24">
+          <div className="relative lg:pt-32">
+            <div className="mb-2 flex justify-end gap-2">
+              <Chamfer cut={8} line="color-mix(in srgb, var(--glow) 55%, transparent)" innerClassName="inline-flex items-center gap-1.5 px-3 py-1 text-xs sm:text-sm text-text-primary whitespace-nowrap">
+                <MapPin className="w-3.5 h-3.5 text-text-secondary" aria-hidden="true" />
+                {lineup.map} · {SIDE_LABELS[lineup.side]}
+              </Chamfer>
+              <Chamfer cut={8} line="color-mix(in srgb, var(--glow) 55%, transparent)" innerClassName="px-3 py-1 font-stats text-xs sm:text-sm text-text-primary whitespace-nowrap">
+                {position.n} / {position.total}
+                {position.again && <span className="ml-2 font-body text-val-yellow">Again</span>}
+              </Chamfer>
+            </div>
             <FramedPicture lineup={lineup} slot="result" zoom={revealed} slant={6} className="aspect-video" />
-            <span className="pointer-events-none absolute bottom-3 left-[8%] rounded bg-bg-primary/75 backdrop-blur-sm px-2 py-0.5 text-[10px] uppercase tracking-[0.3em] text-text-primary">Lands here</span>
+            <Chamfer cut={8} className="pointer-events-none absolute -bottom-3 left-[7%] w-max" innerClassName="px-4 py-1 text-[10px] sm:text-xs uppercase tracking-[0.35em] text-text-primary">
+              Lands here
+            </Chamfer>
+            <span className="absolute right-0 top-1/2 hidden sm:flex flex-col gap-1.5" aria-hidden="true">
+              <span className="h-3 w-[3px] skew-y-[40deg] bg-val-red" />
+              <span className="h-3 w-[3px] skew-y-[40deg] bg-val-red" />
+            </span>
           </div>
         </div>
 
         {/* The answer. */}
-        <section aria-label="Answer">
-          <Tab className="relative z-10 ml-4 px-6 py-1 text-sm uppercase tracking-[0.35em]">Answer</Tab>
-          <div className="-mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--agent)_35%,transparent)] bg-bg-primary/75 backdrop-blur-sm px-4 pt-6 pb-4 sm:px-6">
-            <div className="grid gap-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
-              <div className="md:pr-6 md:border-r md:border-white/10">
-                <AbilityBlock lineup={lineup} ability={ability} />
-              </div>
-              <div className="relative">
-                <div className={`grid grid-cols-2 gap-3 sm:gap-6 transition-[filter,opacity] duration-300 ${revealed ? '' : 'blur-xl opacity-40 select-none'}`} aria-hidden={!revealed}>
-                  <Shot lineup={lineup} slot="stand" n={1} label="Stand here" extra={lineup.stand_callout} zoom={revealed} />
-                  <Shot lineup={lineup} slot="aim" n={2} label="Aim here" zoom={revealed} />
+        <section aria-label="Answer" className="pt-2">
+          <Tab className="relative z-10 ml-5 px-6 py-1 text-sm uppercase tracking-[0.35em]">Answer</Tab>
+          <div className="relative -mt-3">
+            <Chamfer cut={18} line="color-mix(in srgb, var(--glow) 40%, transparent)" fill="rgba(8,12,22,0.86)" innerClassName="px-4 pt-7 pb-5 sm:px-7 backdrop-blur-sm">
+              <div className="grid gap-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
+                <div className="md:pr-6 md:border-r md:border-white/10">
+                  <AbilityBlock lineup={lineup} ability={ability} />
                 </div>
-                {!revealed && (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors border-[color:color-mix(in_srgb,var(--agent)_45%,transparent)] bg-bg-primary/80 text-text-primary group-hover:bg-bg-primary">
-                      Show the answer <kbd className="font-stats text-[11px] opacity-70">Space</kbd>
-                    </span>
+                <div className="relative">
+                  <div className={`grid grid-cols-2 gap-3 sm:gap-6 transition-[filter,opacity] duration-300 ${revealed ? '' : 'blur-xl opacity-40 select-none'}`} aria-hidden={!revealed}>
+                    <Shot lineup={lineup} slot="stand" n={1} label="Stand here" extra={lineup.stand_callout} zoom={revealed} />
+                    <Shot lineup={lineup} slot="aim" n={2} label="Aim here" zoom={revealed} />
                   </div>
-                )}
-              </div>
-            </div>
-
-            {revealed && (
-              <div className="mt-5 pt-4 border-t border-white/10 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Tab className="px-3 py-0.5 text-base">03</Tab>
-                  <span className="mr-2 text-[10px] sm:text-xs uppercase tracking-[0.35em] text-text-primary">Throw</span>
-                  {parts.map(part => (
-                    <span
-                      key={part.label}
-                      className={`inline-flex items-baseline gap-1.5 rounded-md px-2.5 py-1 text-sm border ${
-                        part.value ? 'border-[color:color-mix(in_srgb,var(--agent)_40%,transparent)] bg-[color:color-mix(in_srgb,var(--agent)_12%,transparent)]' : 'border-dashed border-white/15'
-                      }`}
-                    >
-                      <span className="text-[11px] text-text-muted">{part.label}</span>
-                      <span className={part.value ? 'font-semibold text-text-primary' : 'italic text-text-muted'}>{part.value ?? 'not written'}</span>
-                    </span>
-                  ))}
-                </div>
-                {lineup.note && <p className="rounded-lg bg-white/[0.03] border-l-2 border-[color:var(--agent)] px-3 py-2 text-sm text-text-secondary whitespace-pre-line">{lineup.note}</p>}
-                <div className="flex flex-wrap items-center justify-end gap-4 text-xs">
-                  {lineup.video_url && (
-                    <a href={lineup.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary">
-                      Watch the clip <ArrowUpRight className="w-3 h-3" />
-                    </a>
+                  {!revealed && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Chamfer cut={10} fill="rgba(8,12,22,0.92)" className="transition-[filter] group-hover:brightness-125" innerClassName="inline-flex items-center gap-3 px-6 py-2.5 text-base font-semibold text-text-primary">
+                        Show the answer <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-stats text-[11px] text-text-secondary">Space</kbd>
+                      </Chamfer>
+                    </div>
                   )}
-                  <Link to={boardLink({ id: lineup.id })} className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary">
-                    Open on the board <ArrowUpRight className="w-3 h-3" />
-                  </Link>
                 </div>
               </div>
-            )}
+
+              {revealed && (
+                <div className="mt-5 pt-4 border-t border-white/10 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Tab className="px-3 py-0.5 text-base">03</Tab>
+                    <span className="mr-2 text-[10px] sm:text-xs uppercase tracking-[0.35em] text-text-primary">Throw</span>
+                    {parts.map(part => (
+                      <span
+                        key={part.label}
+                        className={`inline-flex items-baseline gap-1.5 rounded-md px-2.5 py-1 text-sm border ${
+                          part.value ? 'border-[color:color-mix(in_srgb,var(--glow)_40%,transparent)] bg-[color:color-mix(in_srgb,var(--agent)_14%,transparent)]' : 'border-dashed border-white/15'
+                        }`}
+                      >
+                        <span className="text-[11px] text-text-muted">{part.label}</span>
+                        <span className={part.value ? 'font-semibold text-text-primary' : 'italic text-text-muted'}>{part.value ?? 'not written'}</span>
+                      </span>
+                    ))}
+                  </div>
+                  {lineup.note && <p className="rounded-lg bg-white/[0.03] border-l-2 border-[color:var(--glow)] px-3 py-2 text-sm text-text-secondary whitespace-pre-line">{lineup.note}</p>}
+                  <div className="flex flex-wrap items-center justify-end gap-4 text-xs">
+                    {lineup.video_url && (
+                      <a href={lineup.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary">
+                        Watch the clip <ArrowUpRight className="w-3 h-3" />
+                      </a>
+                    )}
+                    <Link to={boardLink({ id: lineup.id })} className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary">
+                      Open on the board <ArrowUpRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </Chamfer>
+            {/* Corner marks: cyan on the left, red bottom right. */}
+            <span className="pointer-events-none absolute left-0 bottom-0 h-6 w-6 border-b-2 border-l-2 border-[color:var(--glow)]" aria-hidden="true" />
+            <span className="pointer-events-none absolute right-6 -bottom-px h-[3px] w-24 bg-val-red" aria-hidden="true" />
           </div>
         </section>
       </div>
@@ -318,11 +388,12 @@ function Flashcard({ lineup, ability, revealed, onReveal, position }: {
  * then "Knew it" (→) or "Again" (←). Ends on how it went, with the cards
  * that took more than one go.
  */
-function DeckRun({ deck, order, abilityOf, onAgain }: {
+function DeckRun({ deck, order, abilityOf, artOf, onAgain }: {
   deck: Lineup[]
   /** The ids in the order to show them. */
   order: string[]
   abilityOf(lineup: Lineup): AbilityInfo
+  artOf(lineup: Lineup): MapArt | null
   /** Start again: on every card, or only on these. */
   onAgain(only: string[] | null): void
 }) {
@@ -415,6 +486,7 @@ function DeckRun({ deck, order, abilityOf, onAgain }: {
         key={shown.id + session.queue.length}
         lineup={shown}
         ability={abilityOf(shown)}
+        art={artOf(shown)}
         revealed={flipped}
         onReveal={() => setFlipped(true)}
         position={{ n: Math.min(done + 1, session.total), total: session.total, again: session.missed.includes(shown.id) }}
@@ -468,6 +540,15 @@ export default function LineupFlashcards() {
   const order = shuffle ? shuffled(ids, run.seed) : ids
   const single = filter.id ? deck[0] ?? null : null
 
+  const { active: artOverrides } = useArtSlotRows()
+  const artOf = (lineup: Lineup): MapArt | null => {
+    const map = registry?.maps.byName.get(lineup.map.trim().toLowerCase())
+    if (!map) return null
+    const row = artOverrides.get(mapHeaderSlotKey(map.uuid)) ?? artOverrides.get(mapSlotKey(map.uuid))
+    if (row) return { url: row.image_url, x: row.focal_x, y: row.focal_y }
+    return map.splash ? { url: map.splash, x: 0.5, y: 0.5 } : null
+  }
+
   const abilityOf = (lineup: Lineup): AbilityInfo => {
     const agent = registry?.agents.byName.get(lineup.agent.trim().toLowerCase())
     const found = agent?.abilities.find(a => a.slot === lineup.slot)
@@ -497,7 +578,7 @@ export default function LineupFlashcards() {
               One line-up: <span className="text-text-primary font-medium">{single.title}</span>
             </span>
             <Link to={flashcardsLink({ map: single.map, side: single.side })} className="text-val-cyan hover:underline">
-              All of {single.map} {SIDE_LABELS[single.side].toLowerCase()}
+              All of {single.map} {SIDE_LABELS[single.side].toLowerCase()} <ChevronRight className="inline w-4 h-4 -mt-0.5" />
             </Link>
           </div>
         ) : (
@@ -552,6 +633,7 @@ export default function LineupFlashcards() {
             deck={deck}
             order={order}
             abilityOf={abilityOf}
+            artOf={artOf}
             onAgain={only => setRun(r => ({ n: r.n + 1, seed: (r.seed * 1103515245 + 12345) % 2 ** 31, only }))}
           />
         )}
