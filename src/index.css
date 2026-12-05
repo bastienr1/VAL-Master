@@ -22,8 +22,6 @@
   --font-heading: "Rajdhani", sans-serif;
   /* Hero headline and Home section titles only. Loaded in italic 700/800. */
   --font-display: "Barlow Condensed", "Rajdhani", sans-serif;
-  /* The line-up flashcard's titles. Loaded in italic 700/900. */
-  --font-editorial: "Playfair Display", Georgia, serif;
   --font-body: "Inter", sans-serif;
   --font-stats: "JetBrains Mono", monospace;
 }

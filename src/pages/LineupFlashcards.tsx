@@ -93,7 +93,7 @@ function Frame({ slant = 5, className = '', children }: { slant?: number; classN
 function Tab({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <span className={`inline-block -skew-x-12 ${className}`} style={{ background: 'linear-gradient(90deg, var(--agent), color-mix(in srgb, var(--agent) 70%, #0A0E17))', color: 'var(--agent-ink)' }}>
-      <span className="inline-block skew-x-12 font-editorial italic font-bold">{children}</span>
+      <span className="inline-block skew-x-12 font-display italic font-extrabold">{children}</span>
     </span>
   )
 }
@@ -158,7 +158,7 @@ function AbilityBlock({ lineup, ability }: { lineup: Lineup; ability: AbilityInf
 }
 
 /**
- * One line-up as a card, after Bastien's mockup: the question on the left
+ * One line-up as a card, after Bastien's mockup, in the app's own fonts: the question on the left
  * (the name, "Where do you stand, and where do you aim?"), where it lands in
  * a slanted frame on the right, the agent's art and colour behind. Under it
  * the Answer: the ability always shown, then 01 Stand here and 02 Aim here,
@@ -228,7 +228,7 @@ function Flashcard({ lineup, ability, revealed, onReveal, position }: {
           {/* The question. */}
           <div className="space-y-5 min-w-0 lg:self-stretch lg:flex lg:flex-col lg:justify-between">
             <div className="hidden lg:block">
-              <div className="font-editorial italic font-black text-6xl xl:text-7xl leading-none text-[#efe7d8]">Line-up</div>
+              <div className="font-display italic font-extrabold uppercase text-6xl xl:text-7xl leading-none tracking-wide text-text-primary">Line-up</div>
               <div className="mt-2 flex items-center gap-4 text-xs uppercase tracking-[0.6em] text-text-secondary">
                 Flashcard <span className="h-px w-10" style={{ background: 'var(--agent)' }} />
               </div>
@@ -238,7 +238,7 @@ function Flashcard({ lineup, ability, revealed, onReveal, position }: {
                 <Tab className="px-5 py-1 text-sm uppercase tracking-[0.35em]">Question</Tab>
                 {purpose && <span className="rounded-md bg-val-red/80 px-2 py-0.5 text-[11px] font-semibold text-white">{purpose}</span>}
               </div>
-              <h2 className="font-editorial italic font-bold text-4xl sm:text-5xl leading-[1.05] text-[#efe7d8] [text-wrap:balance]">{lineup.title}</h2>
+              <h2 className="font-display italic font-extrabold uppercase text-4xl sm:text-5xl leading-none tracking-wide text-text-primary [text-wrap:balance]">{lineup.title}</h2>
               <p className="flex items-center gap-3 text-base sm:text-lg text-text-primary">
                 <span className="h-px w-8 bg-text-muted" aria-hidden="true" />
                 Where do you stand, and where do you aim?

@@ -14,7 +14,7 @@ under it, revealed in place rather than flipped.
 **The look.** The agent's colour (`agentColor`, made vivid: the game's backdrop
 colours are dark) frames the pictures, fills the slanted tabs and two slashes
 behind the card; the agent's full portrait sits top right, fading out above the
-landing picture. Titles are in Playfair Display italic (`font-editorial`).
+landing picture. Titles are in the app's own display font (Barlow Condensed italic, upper case), not a new one.
 Pictures sit in slanted frames (`Frame`).
 
 **Top row:** "Line-up flashcard", then the map and side in a pill and the card's
