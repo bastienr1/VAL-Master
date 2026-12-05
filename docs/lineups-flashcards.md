@@ -8,27 +8,38 @@ back is how to get it there.
 
 ## The card
 
-**Front: where it lands.** The Result picture fills the card (4:3 on a phone,
-16:9 wider), with scrims so what is over it reads on any picture:
-- top left, the ability as a chip, large: its icon with the agent's, its name
-  in the accent colour and its key (`Recon Bolt E`). Three line-ups can share a
-  title ("A Site from A Main") and differ only by ability;
-- top right, the map and side, and the purpose as a red tag;
-- at its foot, "Lands here" and the title;
-- under the picture, "Where do you stand, and where do you aim?" and **Show**.
+One sheet, after Bastien's mockup (2026-12-05): the question on top, the answer
+under it, revealed in place rather than flipped.
 
-A line-up without a Result picture shows "No Result picture" in its place.
-Space, Enter or a click anywhere on the card shows the back.
+**The look.** The agent's colour (`agentColor`, made vivid: the game's backdrop
+colours are dark) frames the pictures, fills the slanted tabs and two slashes
+behind the card; the agent's full portrait sits top right, fading out above the
+landing picture. Titles are in Playfair Display italic (`font-editorial`).
+Pictures sit in slanted frames (`Frame`).
 
-**Back: how to throw it**, in order:
-- a header recalling the front: a small Result picture, the title, the place
-  and the ability chip;
-- **1 Stand** with its callout ("B Link") and **2 Aim**: the Stand and Aim
-  pictures side by side, each opening full size;
-- **3 Throw**: the recipe as chips (`recipeParts`): Stance, Movement, Click,
-  Charge, Bounces. An unwritten part is a dashed "not written" chip, so a gap
-  shows and can be filled on the board;
-- the note, then the clip and **Open on the board ↗** in the footer.
+**Top row:** "Line-up flashcard", then the map and side in a pill and the card's
+number in the deck (`3 / 9`; "Again" when it came back).
+
+**The question** (left on a wide screen, first on a phone):
+- the wordmark "Line-up / Flashcard" (wide screens only);
+- the **Question** tab and the purpose as a red tag;
+- the title, large;
+- "Where do you stand, and where do you aim?"
+
+**Where it lands** (right): the Result picture in a large slanted frame, marked
+"Lands here"; "No Result picture" when it has none.
+
+**The answer**, under the **Answer** tab:
+- the ability, always shown: its icon in a ring in the agent's colour with the
+  agent's, its name and key (`Recon Bolt (E)`), the agent. Three line-ups can
+  share a title ("A Site from A Main") and differ only by ability;
+- **01 Stand here** (with the stand callout, "A Lobby") and **02 Aim here**:
+  the Stand and Aim pictures, blurred under "Show the answer" until Space,
+  Enter or a click on the card reveals them; then each opens full size;
+- once revealed, **03 Throw**: the recipe as chips (`recipeParts`): Stance,
+  Movement, Click, Charge, Bounces. An unwritten part is a dashed "not written"
+  chip, so a gap shows and can be filled on the board;
+- the note, then the clip and **Open on the board ↗**.
 
 ## A run through the deck
 
@@ -77,7 +88,13 @@ purpose it is on; the deck's Library tab carries them back.
 
 ## Checked
 
-2026-12-05, signed in, on the Abyss deck (9 Sova line-ups):
+2026-12-05, after the mockup restyle, signed in, on the Abyss deck: the card at
+1440 px (question left, landing right, Sova's portrait and slashes in a vivid
+blue, the answer blurred, then revealed with 01, 02, 03); a card with no
+pictures (three "No … picture" frames); a phone (375 px: the question, the
+landing, the answer stacked; no sideways scroll); the keys still run the deck.
+
+Before it, on the same deck (9 Sova line-ups):
 - **The front:** the Result picture with the chip, place, purpose and title
   over it; a line-up without one showed "No Result picture".
 - **The back:** 1 Stand ("B Link"), 2 Aim, 3 Throw with Click "not
