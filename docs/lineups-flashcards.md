@@ -8,24 +8,27 @@ back is how to get it there.
 
 ## The card
 
-**Front: where it lands.**
-- the map and side, and the purpose when it has one;
-- the Result picture, large (a dashed "No Result picture" when it has none);
-- "Lands here" and the title;
-- the ability said plainly: its icon with the agent's, its name in the accent
-  colour and its key (`Shock Bolt (Q)`). Three line-ups can share a title ("A
-  Site from A Main") and differ only by ability;
-- "Where do you stand, and where do you aim?"
+**Front: where it lands.** The Result picture fills the card (4:3 on a phone,
+16:9 wider), with scrims so what is over it reads on any picture:
+- top left, the ability as a chip, large: its icon with the agent's, its name
+  in the accent colour and its key (`Recon Bolt E`). Three line-ups can share a
+  title ("A Site from A Main") and differ only by ability;
+- top right, the map and side, and the purpose as a red tag;
+- at its foot, "Lands here" and the title;
+- under the picture, "Where do you stand, and where do you aim?" and **Show**.
 
-Space, Enter or a click shows the back.
+A line-up without a Result picture shows "No Result picture" in its place.
+Space, Enter or a click anywhere on the card shows the back.
 
-**Back: how to throw it.**
-- **Where to stand**, with the stand callout ("B Link"), and **Where to aim**:
-  the Stand and Aim pictures side by side, each opening full size;
-- "How to throw it", part by part (`recipeParts`): Stance, Movement, Click,
-  Charge, Bounces. An unwritten part reads "Not written", so a gap shows and can
-  be filled on the board;
-- the note, the clip when there is one, and **Open on the board ↗**.
+**Back: how to throw it**, in order:
+- a header recalling the front: a small Result picture, the title, the place
+  and the ability chip;
+- **1 Stand** with its callout ("B Link") and **2 Aim**: the Stand and Aim
+  pictures side by side, each opening full size;
+- **3 Throw**: the recipe as chips (`recipeParts`): Stance, Movement, Click,
+  Charge, Bounces. An unwritten part is a dashed "not written" chip, so a gap
+  shows and can be filled on the board;
+- the note, then the clip and **Open on the board ↗** in the footer.
 
 ## A run through the deck
 
@@ -75,10 +78,12 @@ purpose it is on; the deck's Library tab carries them back.
 ## Checked
 
 2026-12-05, signed in, on the Abyss deck (9 Sova line-ups):
-- **The front:** the Result picture, the title and "Recon Bolt (E)". A
-  line-up without a Result picture showed the dashed box.
-- **The back:** Stand ("B Link") and Aim side by side, "Not written" under
-  Click, the note.
+- **The front:** the Result picture with the chip, place, purpose and title
+  over it; a line-up without one showed "No Result picture".
+- **The back:** 1 Stand ("B Link"), 2 Aim, 3 Throw with Click "not
+  written", the note.
+- **A phone (375 px):** the front picture taller, the back header wrapping,
+  no sideways scroll.
 - **A full run with the keys:** one card answered Again came back last; the
   end read "9 cards · 8 knew it first time" with that card listed. **Only the
   1 missed** started a deck of one.

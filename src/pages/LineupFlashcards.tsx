@@ -44,57 +44,69 @@ interface AbilityInfo {
 /** Typing in a field is not a card shortcut. */
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
-/** A line-up's picture for one slot, or a dashed box saying it is missing. */
-function Picture({ lineup, slot, className = '' }: { lineup: Lineup; slot: LineupImageSlot; className?: string }) {
+/** A line-up's picture for one slot, or a dashed box saying it is missing. `zoom` opens it full size. */
+function Picture({ lineup, slot, zoom = true, className = '' }: { lineup: Lineup; slot: LineupImageSlot; zoom?: boolean; className?: string }) {
   const path = lineup[imageColumn(slot)]
   const { title, hint } = IMAGE_SLOT_LABELS[slot]
-  return path ? (
-    <a href={lineupImageUrl(path)} target="_blank" rel="noreferrer" title={`${title}: open full size`} className={`block ${className}`} onClick={e => e.stopPropagation()}>
-      <img src={lineupImageUrl(path)} alt={`${title}: ${hint}`} className="w-full aspect-video object-cover rounded-lg border border-bg-elevated hover:border-val-cyan/50 transition-colors" />
+  if (!path) {
+    return (
+      <div className={`w-full aspect-video rounded-lg border border-dashed border-bg-elevated bg-bg-primary/40 flex flex-col items-center justify-center gap-1 text-text-muted ${className}`}>
+        <ImageIcon className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
+        <span className="text-[11px]">No {title} picture</span>
+      </div>
+    )
+  }
+  const img = <img src={lineupImageUrl(path)} alt={`${title}: ${hint}`} className="w-full h-full object-cover" />
+  return zoom ? (
+    <a href={lineupImageUrl(path)} target="_blank" rel="noreferrer" title={`${title}: open full size`} className={`block aspect-video overflow-hidden rounded-lg border border-bg-elevated hover:border-val-cyan/50 transition-colors ${className}`}>
+      {img}
     </a>
   ) : (
-    <div className={`w-full aspect-video rounded-lg border border-dashed border-bg-elevated flex flex-col items-center justify-center gap-1 text-text-muted ${className}`}>
-      <ImageIcon className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
-      <span className="text-[11px]">No {title} picture</span>
-    </div>
+    <div className={`aspect-video overflow-hidden ${className}`}>{img}</div>
   )
 }
 
-/** The ability, said plainly: its icon, its name, its key. */
-function AbilityLine({ lineup, ability, large = false }: { lineup: Lineup; ability: AbilityInfo; large?: boolean }) {
+/** The ability as a chip: its icon with the agent's, its name, its key. */
+function AbilityChip({ lineup, ability, onImage = false }: { lineup: Lineup; ability: AbilityInfo; onImage?: boolean }) {
   return (
-    <div className={`flex items-center gap-2.5 ${large ? '' : 'min-w-0'}`}>
-      <span className={`relative shrink-0 rounded-lg bg-bg-elevated flex items-center justify-center ${large ? 'w-12 h-12' : 'w-10 h-10'}`}>
-        {ability.icon ? <img src={ability.icon} alt="" className={large ? 'w-8 h-8 object-contain' : 'w-6 h-6 object-contain'} /> : <span className="text-sm font-semibold text-text-secondary">{ability.key}</span>}
+    <span className={`inline-flex items-center gap-2 rounded-lg pl-1 pr-2.5 py-1 ${onImage ? 'bg-bg-primary/80 backdrop-blur-sm' : 'bg-bg-elevated/70'}`}>
+      <span className={`relative shrink-0 rounded-md bg-bg-elevated flex items-center justify-center ${onImage ? 'w-11 h-11' : 'w-8 h-8'}`}>
+        {ability.icon ? <img src={ability.icon} alt="" className={onImage ? 'w-7 h-7 object-contain' : 'w-5 h-5 object-contain'} /> : <span className="text-xs font-semibold text-text-secondary">{ability.key}</span>}
         <span className="absolute -bottom-1 -right-1">
-          <AgentIcon name={lineup.agent} size={large ? 22 : 18} />
+          <AgentIcon name={lineup.agent} size={onImage ? 20 : 16} />
         </span>
       </span>
-      <div className="min-w-0 text-left">
-        <div className={`font-heading font-bold leading-tight text-val-cyan truncate ${large ? 'text-xl' : 'text-base'}`}>
-          {ability.name} <span className="font-stats text-xs text-text-muted font-normal">({ability.key})</span>
-        </div>
-        <div className="text-xs text-text-muted truncate">{lineup.agent}</div>
-      </div>
+      <span className="leading-tight">
+        <span className={`block font-heading font-bold text-val-cyan ${onImage ? 'text-lg' : 'text-sm'}`}>
+          {ability.name} <span className="font-stats text-[11px] font-normal text-text-muted">{ability.key}</span>
+        </span>
+        <span className={`block text-text-muted ${onImage ? 'text-xs' : 'text-[11px]'}`}>{lineup.agent}</span>
+      </span>
+    </span>
+  )
+}
+
+/** A step of the answer: a number and what it is. */
+function Step({ n, title, extra }: { n: number; title: string; extra?: string | null }) {
+  return (
+    <div className="h-6 flex items-center gap-2">
+      <span className="w-5 h-5 rounded-full bg-val-cyan/15 text-val-cyan font-stats text-[11px] flex items-center justify-center">{n}</span>
+      <span className="text-[11px] uppercase tracking-widest text-text-secondary">{title}</span>
+      {extra && <span className="text-sm font-semibold text-text-primary truncate">{extra}</span>}
     </div>
   )
 }
 
 /**
- * One line-up as a card. The front is where it lands: the Result picture,
- * the name and the ability. The back is how to get it there: where to stand
- * and where to aim, the recipe part by part (an unwritten part says so) and
- * the note.
+ * One line-up as a card. The front is where it lands: the Result picture
+ * filling the card, the ability and the place over it, the name at its foot.
+ * The back is how to get it there, in order: 1 where to stand, 2 where to
+ * aim, 3 how to throw it (an unwritten part says so), then the note.
  */
 function Flashcard({ lineup, ability, flipped, onFlip }: { lineup: Lineup; ability: AbilityInfo; flipped: boolean; onFlip(): void }) {
   const place = `${lineup.map} · ${SIDE_LABELS[lineup.side]}`
   const purpose = lineup.purpose ? PURPOSE_LABELS[lineup.purpose] : null
-  const top = (
-    <div className="flex items-center justify-between gap-2 text-xs text-text-muted">
-      <span>{place}</span>
-      {purpose && <span className="px-2 py-0.5 rounded-md bg-bg-elevated text-text-secondary">{purpose}</span>}
-    </div>
-  )
+  const hasResult = !!lineup.result_image
 
   if (!flipped) {
     return (
@@ -106,19 +118,37 @@ function Flashcard({ lineup, ability, flipped, onFlip }: { lineup: Lineup; abili
           if (e.key === 'Enter') onFlip()
         }}
         aria-label={`${lineup.title}, ${ability.name}: show where to stand and aim`}
-        className="group w-full cursor-pointer rounded-2xl border border-bg-elevated bg-bg-card hover:border-val-cyan/40 transition-colors p-4 sm:p-6 space-y-4 outline-none focus-visible:border-val-cyan"
+        className="group w-full cursor-pointer overflow-hidden rounded-2xl border border-bg-elevated bg-bg-card hover:border-val-cyan/40 transition-colors outline-none focus-visible:border-val-cyan"
       >
-        {top}
-        <Picture lineup={lineup} slot="result" />
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-widest text-text-secondary">Lands here</div>
-            <h2 className="font-display italic font-extrabold uppercase text-3xl leading-tight tracking-wide text-text-primary">{lineup.title}</h2>
+        <div className="relative aspect-[4/3] sm:aspect-video bg-bg-primary">
+          {hasResult ? (
+            <img src={lineupImageUrl(lineup.result_image as string)} alt="Result: where it lands" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-text-muted">
+              <ImageIcon className="w-7 h-7" strokeWidth={1.25} aria-hidden="true" />
+              <span className="text-xs">No Result picture</span>
+            </div>
+          )}
+          {/* Scrims so the chips and the name read on any picture. */}
+          <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-bg-primary/70 to-transparent" aria-hidden="true" />
+          <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-bg-card via-bg-card/70 to-transparent" aria-hidden="true" />
+
+          <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2">
+            <AbilityChip lineup={lineup} ability={ability} onImage />
+            <div className="flex flex-col items-end gap-1">
+              <span className="px-2 py-0.5 rounded-md bg-bg-primary/80 backdrop-blur-sm text-[11px] text-text-secondary">{place}</span>
+              {purpose && <span className="px-2 py-0.5 rounded-md bg-val-red/80 text-[11px] font-semibold text-white">{purpose}</span>}
+            </div>
           </div>
-          <AbilityLine lineup={lineup} ability={ability} large />
+
+          <div className="absolute inset-x-0 bottom-0 px-4 sm:px-5 pb-4">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-val-cyan">Lands here</div>
+            <h2 className="font-display italic font-extrabold uppercase text-2xl sm:text-4xl leading-none tracking-wide text-text-primary drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">{lineup.title}</h2>
+          </div>
         </div>
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <p className="text-text-secondary">Where do you stand, and where do you aim?</p>
+
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-t border-bg-elevated">
+          <p className="text-sm sm:text-base text-text-secondary">Where do you stand, and where do you aim?</p>
           <span className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-val-cyan/10 text-val-cyan border border-val-cyan/25 text-sm font-semibold group-hover:bg-val-cyan/20 transition-colors">
             Show <kbd className="font-stats text-[11px] opacity-70">Space</kbd>
           </span>
@@ -129,40 +159,53 @@ function Flashcard({ lineup, ability, flipped, onFlip }: { lineup: Lineup; abili
 
   const parts = recipeParts(lineup)
   return (
-    <div className="rounded-2xl border border-val-cyan/30 bg-bg-card p-4 sm:p-6 space-y-4">
-      {top}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-heading font-bold text-xl leading-tight min-w-0 truncate">{lineup.title}</h2>
-        <AbilityLine lineup={lineup} ability={ability} />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {(['stand', 'aim'] as const).map(slot => (
-          <figure key={slot} className="space-y-1.5">
-            <figcaption className="h-6 flex items-center gap-2">
-              <span className="text-[10px] uppercase tracking-widest text-text-secondary">{slot === 'stand' ? 'Where to stand' : 'Where to aim'}</span>
-              {slot === 'stand' && lineup.stand_callout && <span className="text-sm font-semibold text-text-primary">{lineup.stand_callout}</span>}
-            </figcaption>
-            <Picture lineup={lineup} slot={slot} />
-          </figure>
-        ))}
-      </div>
-
-      <div className="space-y-1.5">
-        <div className="text-[10px] uppercase tracking-widest text-text-secondary">How to throw it</div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {parts.map(part => (
-            <div key={part.label} className="rounded-lg border border-bg-elevated bg-bg-primary/60 px-2.5 py-2 min-w-0">
-              <div className="text-[11px] text-text-muted">{part.label}</div>
-              <div className={`text-sm truncate ${part.value ? 'text-val-cyan font-semibold' : 'text-text-muted italic'}`}>{part.value ?? 'Not written'}</div>
-            </div>
-          ))}
+    <div className="overflow-hidden rounded-2xl border border-val-cyan/30 bg-bg-card">
+      {/* The question again, small: what was on the front. */}
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-bg-elevated bg-bg-primary/30">
+        {hasResult && <Picture lineup={lineup} slot="result" zoom={false} className="w-24 shrink-0 rounded-md border border-bg-elevated" />}
+        <div className="min-w-[9rem] flex-1">
+          <h2 className="font-heading font-bold text-lg leading-tight line-clamp-2">{lineup.title}</h2>
+          <div className="text-xs text-text-muted truncate">
+            {place}
+            {purpose ? ` · ${purpose}` : ''}
+          </div>
         </div>
+        <AbilityChip lineup={lineup} ability={ability} />
       </div>
 
-      {lineup.note && <p className="text-sm text-text-secondary whitespace-pre-line border-l-2 border-val-cyan/40 pl-3">{lineup.note}</p>}
+      <div className="p-4 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <figure className="space-y-1.5">
+            <Step n={1} title="Stand" extra={lineup.stand_callout} />
+            <Picture lineup={lineup} slot="stand" />
+          </figure>
+          <figure className="space-y-1.5">
+            <Step n={2} title="Aim" />
+            <Picture lineup={lineup} slot="aim" />
+          </figure>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-4 text-xs">
+        <div className="space-y-1.5">
+          <Step n={3} title="Throw" />
+          <div className="flex flex-wrap gap-1.5">
+            {parts.map(part => (
+              <span
+                key={part.label}
+                className={`inline-flex items-baseline gap-1.5 rounded-md px-2.5 py-1.5 text-sm border ${
+                  part.value ? 'border-val-cyan/30 bg-val-cyan/10' : 'border-dashed border-bg-elevated'
+                }`}
+              >
+                <span className="text-[11px] text-text-muted">{part.label}</span>
+                <span className={part.value ? 'font-semibold text-val-cyan' : 'italic text-text-muted'}>{part.value ?? 'not written'}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {lineup.note && <p className="rounded-lg bg-bg-primary/50 border-l-2 border-val-cyan/50 px-3 py-2 text-sm text-text-secondary whitespace-pre-line">{lineup.note}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-4 px-4 py-2.5 border-t border-bg-elevated text-xs">
         {lineup.video_url && (
           <a href={lineup.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-text-secondary hover:text-val-cyan">
             Watch the clip <ArrowUpRight className="w-3 h-3" />
