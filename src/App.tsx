@@ -14,6 +14,7 @@ import PlaybookIndex from './pages/PlaybookIndex'
 import PlaybookReader from './pages/PlaybookReader'
 import PlaysIndex from './pages/PlaysIndex'
 import PlayDesigner from './pages/PlayDesigner'
+import LineupFlashcards from './pages/LineupFlashcards'
 import LineupLibrary from './pages/LineupLibrary'
 import Lineups from './pages/Lineups'
 import ProStudyLibrary from './pages/ProStudyLibrary'
@@ -84,6 +85,7 @@ function App() {
           {/* Static before the param route: /plays/new is the blank designer, not a play id. */}
           <Route path="/plays/lineups" element={<LineupLibrary />} />
           <Route path="/plays/lineups/board/:id?" element={<Lineups />} />
+          <Route path="/plays/lineups/flashcards" element={<LineupFlashcards />} />
           {/* A line-up's first address, before the library took the root. */}
           <Route path="/plays/lineups/:id" element={<LineupLink />} />
           <Route path="/plays/new" element={<PlayDesigner />} />

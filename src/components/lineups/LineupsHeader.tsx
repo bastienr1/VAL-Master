@@ -5,7 +5,7 @@ import ArtSlot from '../ArtSlot'
 import { HERO_GRADIENT } from '../home/HomeHero'
 import { SLOT_KEYS } from '../../lib/artSlots'
 
-/** The line-ups pages' tabs. Only the library is built; the others are where flashcards, collections and bookmarks will go. */
+/** The line-ups pages' tabs. The library and the flashcards are built; collections and bookmarks will go in the others. */
 const TABS = [
   { key: 'library', label: 'Library', icon: BookMarked },
   { key: 'flashcards', label: 'Flashcards', icon: Layers },
@@ -13,12 +13,21 @@ const TABS = [
   { key: 'mine', label: 'My Line-ups', icon: Star },
 ] as const
 
+export type LineupsTab = 'library' | 'flashcards'
+
 /**
- * The top of both line-ups pages: a banner with the title (its picture is the
+ * The top of the line-ups pages: a banner with the title (its picture is the
  * "Line-ups banner" art slot, set from the home page's art manager), the back
- * link above it, and the tabs under it with `right` at their end.
+ * link above it, and the tabs under it with `right` at their end. `links`
+ * carries a place along (the map looked at) when switching tab.
  */
-export default function LineupsHeader({ back, right }: { back: { to: string; label: string }; right?: ReactNode }) {
+export default function LineupsHeader({ back, right, active = 'library', links = {} }: {
+  back: { to: string; label: string }
+  right?: ReactNode
+  active?: LineupsTab
+  links?: Partial<Record<LineupsTab, string>>
+}) {
+  const hrefs: Record<LineupsTab, string> = { library: '/plays/lineups', flashcards: '/plays/lineups/flashcards', ...links }
   return (
     <div className="space-y-3">
       <ArtSlot slotKey={SLOT_KEYS.lineupsHero} scrim="left" gradientFallback={HERO_GRADIENT} className="rounded-xl border border-bg-elevated">
@@ -33,7 +42,7 @@ export default function LineupsHeader({ back, right }: { back: { to: string; lab
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-bg-elevated">
         <nav className="flex flex-wrap -mb-px" aria-label="Line-ups">
           {TABS.map(({ key, label, icon: Icon }) =>
-            key === 'library' ? (
+            key === active ? (
               <span
                 key={key}
                 aria-current="page"
@@ -42,6 +51,15 @@ export default function LineupsHeader({ back, right }: { back: { to: string; lab
                 <Icon className="w-4 h-4 text-val-red" />
                 {label}
               </span>
+            ) : key === 'library' || key === 'flashcards' ? (
+              <Link
+                key={key}
+                to={hrefs[key]}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-t-lg border-b-2 border-transparent text-text-secondary hover:text-text-primary hover:border-val-red/40 font-heading font-semibold text-base transition-colors"
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+              </Link>
             ) : (
               <span
                 key={key}

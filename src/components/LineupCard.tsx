@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarCheck, Check, Crosshair, Ellipsis, ImagePlus, Layers, MousePointerClick, Move, Pencil, PersonStanding, Trash2, X } from 'lucide-react'
 import {
@@ -20,6 +21,7 @@ import {
   type LineupInput,
 } from '../lib/lineupModel'
 import { lineupImageUrl } from '../lib/lineups'
+import { flashcardsLink } from '../lib/lineupFlashcards'
 import LineColorSwatches from './LineColorSwatches'
 
 const today = () => {
@@ -254,17 +256,20 @@ export default function LineupCard({ lineup, ability, agentIcon, onPatch, onImag
 
   return (
     <div data-lineup-card={lineup.id} data-editing={editing}>
-      {/* The card's tabs: the line-up's details, and (not built yet) its flashcards. */}
+      {/* The card's tabs: the line-up's details, and its flashcard (the refresher deck on this line-up alone). */}
       <div className="flex">
         <span className="inline-flex items-center gap-2 px-4 py-2 rounded-t-xl border border-b-0 border-val-red/50 bg-val-red/10 font-heading font-semibold">
           <Crosshair className="w-4 h-4 text-val-red" aria-hidden="true" />
           Details
         </span>
-        <span aria-disabled="true" title="Not built yet" className="inline-flex items-center gap-2 px-4 py-2 font-heading font-semibold text-text-muted cursor-default">
+        <Link
+          to={flashcardsLink({ id: lineup.id })}
+          title="Refresh this line-up as a flashcard"
+          className="inline-flex items-center gap-2 px-4 py-2 font-heading font-semibold text-text-secondary hover:text-text-primary transition-colors"
+        >
           <Layers className="w-4 h-4" aria-hidden="true" />
-          Flashcards
-          <span className="text-[10px] font-sans font-normal uppercase tracking-wider opacity-70">Soon</span>
-        </span>
+          Flashcard
+        </Link>
       </div>
     <div className="bg-bg-card border border-bg-elevated rounded-xl rounded-tl-none p-4 space-y-5">
       <div className="flex items-start gap-3">

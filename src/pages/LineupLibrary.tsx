@@ -25,6 +25,7 @@ import {
   type PurposeFilter,
 } from '../lib/lineupModel'
 import { lineupImageUrl, listLineups, type LineupsState } from '../lib/lineups'
+import { flashcardsLink } from '../lib/lineupFlashcards'
 import type { AbilitySlot } from '../lib/playDoc'
 
 const SIDES: readonly LineupSide[] = ['attack', 'defense']
@@ -155,6 +156,7 @@ export default function LineupLibrary() {
     <div className="max-w-[1600px] mx-auto space-y-6">
       <LineupsHeader
         back={{ to: '/plays', label: '← Strategizer' }}
+        links={{ flashcards: flashcardsLink({ ...pick, purpose }) }}
         right={
           <>
             <span className="text-text-secondary text-sm mr-1">
