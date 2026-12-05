@@ -21,7 +21,7 @@ import {
   type DeckFilter,
   type Session,
 } from '../lib/lineupFlashcards'
-import { IMAGE_SLOT_LABELS, LINEUP_IMAGE_SLOTS, PURPOSE_LABELS, boardLink, imageColumn, libraryLink, type Lineup, type LineupSide } from '../lib/lineupModel'
+import { IMAGE_SLOT_LABELS, PURPOSE_LABELS, boardLink, imageColumn, libraryLink, type Lineup, type LineupImageSlot, type LineupSide } from '../lib/lineupModel'
 import { lineupImageUrl, lineupsResource } from '../lib/lineups'
 
 const SIDE_LABELS: Record<LineupSide, string> = { attack: 'Attack', defense: 'Defense' }
@@ -44,87 +44,108 @@ interface AbilityInfo {
 /** Typing in a field is not a card shortcut. */
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
+/** A line-up's picture for one slot, or a dashed box saying it is missing. */
+function Picture({ lineup, slot, className = '' }: { lineup: Lineup; slot: LineupImageSlot; className?: string }) {
+  const path = lineup[imageColumn(slot)]
+  const { title, hint } = IMAGE_SLOT_LABELS[slot]
+  return path ? (
+    <a href={lineupImageUrl(path)} target="_blank" rel="noreferrer" title={`${title}: open full size`} className={`block ${className}`} onClick={e => e.stopPropagation()}>
+      <img src={lineupImageUrl(path)} alt={`${title}: ${hint}`} className="w-full aspect-video object-cover rounded-lg border border-bg-elevated hover:border-val-cyan/50 transition-colors" />
+    </a>
+  ) : (
+    <div className={`w-full aspect-video rounded-lg border border-dashed border-bg-elevated flex flex-col items-center justify-center gap-1 text-text-muted ${className}`}>
+      <ImageIcon className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
+      <span className="text-[11px]">No {title} picture</span>
+    </div>
+  )
+}
+
+/** The ability, said plainly: its icon, its name, its key. */
+function AbilityLine({ lineup, ability, large = false }: { lineup: Lineup; ability: AbilityInfo; large?: boolean }) {
+  return (
+    <div className={`flex items-center gap-2.5 ${large ? '' : 'min-w-0'}`}>
+      <span className={`relative shrink-0 rounded-lg bg-bg-elevated flex items-center justify-center ${large ? 'w-12 h-12' : 'w-10 h-10'}`}>
+        {ability.icon ? <img src={ability.icon} alt="" className={large ? 'w-8 h-8 object-contain' : 'w-6 h-6 object-contain'} /> : <span className="text-sm font-semibold text-text-secondary">{ability.key}</span>}
+        <span className="absolute -bottom-1 -right-1">
+          <AgentIcon name={lineup.agent} size={large ? 22 : 18} />
+        </span>
+      </span>
+      <div className="min-w-0 text-left">
+        <div className={`font-heading font-bold leading-tight text-val-cyan truncate ${large ? 'text-xl' : 'text-base'}`}>
+          {ability.name} <span className="font-stats text-xs text-text-muted font-normal">({ability.key})</span>
+        </div>
+        <div className="text-xs text-text-muted truncate">{lineup.agent}</div>
+      </div>
+    </div>
+  )
+}
+
 /**
- * One line-up as a card. The front names it and asks how it is thrown; the
- * back shows the three pictures, the recipe part by part (an unwritten part
- * says so) and the note.
+ * One line-up as a card. The front is where it lands: the Result picture,
+ * the name and the ability. The back is how to get it there: where to stand
+ * and where to aim, the recipe part by part (an unwritten part says so) and
+ * the note.
  */
 function Flashcard({ lineup, ability, flipped, onFlip }: { lineup: Lineup; ability: AbilityInfo; flipped: boolean; onFlip(): void }) {
   const place = `${lineup.map} · ${SIDE_LABELS[lineup.side]}`
   const purpose = lineup.purpose ? PURPOSE_LABELS[lineup.purpose] : null
-  const abilityIcon = (size: string) =>
-    ability.icon ? <img src={ability.icon} alt="" className={`${size} object-contain`} /> : <span className="text-sm font-semibold text-text-secondary">{ability.key}</span>
+  const top = (
+    <div className="flex items-center justify-between gap-2 text-xs text-text-muted">
+      <span>{place}</span>
+      {purpose && <span className="px-2 py-0.5 rounded-md bg-bg-elevated text-text-secondary">{purpose}</span>}
+    </div>
+  )
 
   if (!flipped) {
     return (
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={onFlip}
-        aria-label={`${lineup.title}: show the answer`}
-        className="group w-full rounded-2xl border border-bg-elevated bg-bg-card hover:border-val-cyan/40 transition-colors p-6 sm:p-10 text-center outline-none focus-visible:border-val-cyan"
+        onKeyDown={e => {
+          if (e.key === 'Enter') onFlip()
+        }}
+        aria-label={`${lineup.title}, ${ability.name}: show where to stand and aim`}
+        className="group w-full cursor-pointer rounded-2xl border border-bg-elevated bg-bg-card hover:border-val-cyan/40 transition-colors p-4 sm:p-6 space-y-4 outline-none focus-visible:border-val-cyan"
       >
-        <div className="flex items-center justify-between text-xs text-text-muted">
-          <span>{place}</span>
-          {purpose && <span className="px-2 py-0.5 rounded-md bg-bg-elevated text-text-secondary">{purpose}</span>}
+        {top}
+        <Picture lineup={lineup} slot="result" />
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-widest text-text-secondary">Lands here</div>
+            <h2 className="font-display italic font-extrabold uppercase text-3xl leading-tight tracking-wide text-text-primary">{lineup.title}</h2>
+          </div>
+          <AbilityLine lineup={lineup} ability={ability} large />
         </div>
-        <div className="mt-8 flex items-center justify-center gap-3">
-          <AgentIcon name={lineup.agent} size={48} />
-          <span className="w-14 h-14 rounded-xl bg-bg-elevated flex items-center justify-center">{abilityIcon('w-9 h-9')}</span>
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <p className="text-text-secondary">Where do you stand, and where do you aim?</p>
+          <span className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-val-cyan/10 text-val-cyan border border-val-cyan/25 text-sm font-semibold group-hover:bg-val-cyan/20 transition-colors">
+            Show <kbd className="font-stats text-[11px] opacity-70">Space</kbd>
+          </span>
         </div>
-        <div className="mt-3 text-sm text-text-secondary">
-          {lineup.agent} · {ability.name} <span className="font-stats text-text-muted">({ability.key})</span>
-        </div>
-        <h2 className="mt-2 font-display italic font-extrabold uppercase text-3xl sm:text-4xl leading-tight tracking-wide text-text-primary">{lineup.title}</h2>
-        <p className="mt-6 text-lg text-text-secondary">How do you throw it?</p>
-        <span className="mt-8 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-val-cyan/10 text-val-cyan border border-val-cyan/25 text-sm font-semibold group-hover:bg-val-cyan/20 transition-colors">
-          Show the answer <kbd className="font-stats text-[11px] opacity-70">Space</kbd>
-        </span>
-      </button>
+      </div>
     )
   }
 
   const parts = recipeParts(lineup)
   return (
     <div className="rounded-2xl border border-val-cyan/30 bg-bg-card p-4 sm:p-6 space-y-4">
-      <div className="flex items-center gap-3">
-        <span className="relative shrink-0 w-11 h-11 rounded-lg bg-bg-elevated flex items-center justify-center">
-          {abilityIcon('w-7 h-7')}
-          <span className="absolute -bottom-1 -right-1">
-            <AgentIcon name={lineup.agent} size={20} />
-          </span>
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-heading font-bold text-xl leading-tight truncate">{lineup.title}</h2>
-          <div className="text-xs text-text-muted truncate">
-            {lineup.agent} · {ability.name} · {place}
-            {purpose ? ` · ${purpose}` : ''}
-          </div>
-        </div>
+      {top}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-heading font-bold text-xl leading-tight min-w-0 truncate">{lineup.title}</h2>
+        <AbilityLine lineup={lineup} ability={ability} />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        {LINEUP_IMAGE_SLOTS.map(slot => {
-          const path = lineup[imageColumn(slot)]
-          const { title, hint } = IMAGE_SLOT_LABELS[slot]
-          return (
-            <figure key={slot} className="space-y-1">
-              {path ? (
-                <a href={lineupImageUrl(path)} target="_blank" rel="noreferrer" title={`${title}: open full size`} className="block">
-                  <img src={lineupImageUrl(path)} alt={`${title}: ${hint}`} className="w-full aspect-video object-cover rounded-lg border border-bg-elevated hover:border-val-cyan/50 transition-colors" />
-                </a>
-              ) : (
-                <div className="w-full aspect-video rounded-lg border border-dashed border-bg-elevated flex flex-col items-center justify-center gap-1 text-text-muted">
-                  <ImageIcon className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
-                  <span className="text-[11px]">No {title} picture</span>
-                </div>
-              )}
-              <figcaption className="flex items-baseline gap-1.5 text-[11px]">
-                <span className="uppercase tracking-widest text-text-secondary">{title}</span>
-                <span className="text-text-muted">{hint}</span>
-              </figcaption>
-            </figure>
-          )
-        })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {(['stand', 'aim'] as const).map(slot => (
+          <figure key={slot} className="space-y-1.5">
+            <figcaption className="h-6 flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-widest text-text-secondary">{slot === 'stand' ? 'Where to stand' : 'Where to aim'}</span>
+              {slot === 'stand' && lineup.stand_callout && <span className="text-sm font-semibold text-text-primary">{lineup.stand_callout}</span>}
+            </figcaption>
+            <Picture lineup={lineup} slot={slot} />
+          </figure>
+        ))}
       </div>
 
       <div className="space-y-1.5">

@@ -3,22 +3,25 @@
 `/plays/lineups/flashcards`, the line-ups header's **Flashcards** tab.
 
 A refresher, not a drill: nothing is pointed at on the map and nothing is
-graded by the app. Each line-up is one card. The front names it and asks how
-it is thrown. The back shows the answer the way it is read before a game.
+graded by the app. Each line-up is one card. The front is where it lands; the
+back is how to get it there.
 
 ## The card
 
-**Front:**
+**Front: where it lands.**
 - the map and side, and the purpose when it has one;
-- the agent and the ability's icon, its name and key (`Recon Bolt (E)`): three
-  line-ups can share a title ("A Site from A Main") and differ only by ability;
-- the title, and "How do you throw it?".
+- the Result picture, large (a dashed "No Result picture" when it has none);
+- "Lands here" and the title;
+- the ability said plainly: its icon with the agent's, its name in the accent
+  colour and its key (`Shock Bolt (Q)`). Three line-ups can share a title ("A
+  Site from A Main") and differ only by ability;
+- "Where do you stand, and where do you aim?"
 
 Space, Enter or a click shows the back.
 
-**Back:**
-- the three pictures (Stand, Aim, Result), each opening full size; a missing
-  one is a dashed "No Aim picture";
+**Back: how to throw it.**
+- **Where to stand**, with the stand callout ("B Link"), and **Where to aim**:
+  the Stand and Aim pictures side by side, each opening full size;
 - "How to throw it", part by part (`recipeParts`): Stance, Movement, Click,
   Charge, Bounces. An unwritten part reads "Not written", so a gap shows and can
   be filled on the board;
@@ -68,3 +71,16 @@ purpose it is on; the deck's Library tab carries them back.
   are links; Collections and My Line-ups stay "Soon".
 - The line-ups come from `lineupsResource`, shared and invalidated by every
   write in `lineups.ts`.
+
+## Checked
+
+2026-12-05, signed in, on the Abyss deck (9 Sova line-ups):
+- **The front:** the Result picture, the title and "Recon Bolt (E)". A
+  line-up without a Result picture showed the dashed box.
+- **The back:** Stand ("B Link") and Aim side by side, "Not written" under
+  Click, the note.
+- **A full run with the keys:** one card answered Again came back last; the
+  end read "9 cards · 8 knew it first time" with that card listed. **Only the
+  1 missed** started a deck of one.
+- **The board:** a line-up's **Flashcard** tab opened the deck on it alone,
+  with "All of Abyss attack".
