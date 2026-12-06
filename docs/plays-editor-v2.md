@@ -1595,6 +1595,40 @@ inside an outline of the app's shell, with a replay bundle read from disk):
 - Not checked: the Strategizer banner with a picture set.
 
 
+### 2.34 Line-up pickers: on a match, and by agent in the Strategizer
+
+Asked 2026-12-06: "a Lineup Selector in the match review and strategizer,
+similar to the Strat picker … filter based on agent and maps."
+
+**On a match** (`LineupRecallPanel`, under the review's and the report's
+map, below the Strats panel of §2.31, folded the same way):
+- your line-ups for the match's map (by Riot id, else name) and the side of
+  the round on screen, so it follows the half; your team's agents first,
+  yours first among them (`lineupsForStrat` with the match's allies as the
+  comp);
+- agent chips when the line-ups are for more than one agent: All, then each
+  agent with its count (`agentsOf`); yours is picked when you have line-ups
+  for it; agents not on your team this match are dimmer;
+- the library's purpose chips, for the agent picked;
+- each line-up: agent and ability icons, title, purpose and recipe, **Show**
+  (draws it over the round: the throw, where it lands, the pin where you
+  stand) and its flashcard; several can be shown, "showing n" in the header,
+  **Hide all**; links to the library and the flashcards for this map and side.
+
+The strat and the line-ups shown share the stage's one overlay: the minimap
+keeps both and draws them as one step. The recall group of `PlayCanvas`
+now draws the line-ups' stand pins (`recall:stand:…`) besides abilities,
+arrows, paths and tiles, faded like a recalled strat.
+
+**In the Strategizer** (`LineupPicker`, §2.32): agent chips above the
+purpose chips, the same as on a match; All by default.
+
+Checked 2026-12-06 on Bastien's Abyss Sova match (13–10): the panel listed
+his 9 Abyss attack line-ups, Show drew two over round 1 with their pins, Hide
+all cleared them; the Strategizer's picker on "A Main Execute" unchanged with
+one agent. No map and side has line-ups for two agents yet, so the agent
+chips are covered by `agentsOf`'s test only.
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts

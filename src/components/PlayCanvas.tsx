@@ -2795,6 +2795,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
               {arrowsOf(recall.arrows)}
               {pathsOf(recall.agents)}
               {tilesOf(recall.agents)}
+              {/* A line-up shown on a match (§2.34): the pin where you stand. */}
+              {recall.markers.filter(m => m.id.startsWith('recall:stand:')).map(renderMarker)}
             </g>
           )}
           <g>{killLayer}</g>
