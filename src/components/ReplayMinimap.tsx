@@ -29,7 +29,8 @@ import {
 import { LAYERS, readLayers, writeLayers, type LayerKey, type Layers } from '../lib/replayLayers'
 import type { ReplayStage } from './ReplayPlaysStage'
 import StratRecallPanel from './StratRecallPanel'
-import type { OriginPage } from '../lib/playDoc'
+import LineupRecallPanel from './LineupRecallPanel'
+import type { OriginPage, PlayStep } from '../lib/playDoc'
 
 interface ReplayMinimapProps {
   bundle: ReplayBundle
@@ -362,6 +363,15 @@ function ReplayMinimap({
   const [hud, setHud] = useState({ round: 1, shown: 0 })
   const [nudging, setNudging] = useState(false)
   const [nudgeProblem, setNudgeProblem] = useState<string | null>(null)
+  // What the strat panel and the line-up panel draw over the round, drawn as one.
+  const [stratOverlay, setStratOverlay] = useState<PlayStep | null>(null)
+  const [lineupOverlay, setLineupOverlay] = useState<PlayStep | null>(null)
+  const setStageOverlay = stage?.setOverlay
+  useEffect(() => {
+    if (!setStageOverlay) return
+    const base = stratOverlay ?? lineupOverlay
+    setStageOverlay(base ? { ...base, elements: [...(stratOverlay?.elements ?? []), ...(lineupOverlay?.elements ?? [])] } : null)
+  }, [setStageOverlay, stratOverlay, lineupOverlay])
 
   // Map and agent data come from the game-content registry, never from a table here.
   useEffect(() => {
@@ -533,6 +543,12 @@ function ReplayMinimap({
 
   const round = bundle.rounds.find(r => r.n === hud.round) ?? bundle.rounds[0]
   const roundKills = killsByRound.get(hud.round) ?? []
+  // Your team's agents, yours first: the line-up panel lists them first and picks yours.
+  const allies = bundle.players
+    .filter(p => p.team === 'ALLY' && p.agentId)
+    .sort((a, b) => Number(b.isMe) - Number(a.isMe))
+    .map(p => agentNames.get(p.agentId as string))
+    .filter((name): name is string => !!name)
   const wonBefore = bundle.rounds.filter(r => r.n < hud.round && r.winner === 'ALLY').length
   const lostBefore = bundle.rounds.filter(r => r.n < hud.round && r.winner === 'ENEMY').length
   const label = (subject: string | null) => {
@@ -645,7 +661,18 @@ function ReplayMinimap({
           mapUuid={bundle.match.mapUuid ?? null}
           page={recallPage}
           getMs={() => shownMs.current ?? replayAnchorMs(bundle) ?? 0}
-          onOverlay={stage?.setOverlay}
+          onOverlay={setStageOverlay ? setStratOverlay : undefined}
+        />
+      )}
+
+      {recallPage && map && (
+        <LineupRecallPanel
+          round={round}
+          mapName={map.name}
+          mapUuid={bundle.match.mapUuid ?? null}
+          allies={allies}
+          mine={allies[0] ?? null}
+          onOverlay={setStageOverlay ? setLineupOverlay : undefined}
         />
       )}
 

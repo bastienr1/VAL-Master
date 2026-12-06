@@ -758,7 +758,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const replayMask = controlMaskFor(replay)
   const pawnIds = useMemo(() => (replay ? pawnEffectIds(replay.bundle, replay.ids) : null), [replay])
   const { cones: coneLayer, trails: trailLayer, utility: utilityLayer, pawns: pawnLayer } = layers
-  // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.34).
+  // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.35).
   const sight = useSightGrid(replay ? gameMap : null)
   const abilityVisible = useCallback(
     (id: string) => (pawnIds?.has(id) ? pawnLayer : utilityLayer),

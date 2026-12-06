@@ -51,6 +51,21 @@ export function purposesOf(rows: ReadonlyArray<Pick<Lineup, 'purpose'>>, order: 
   return order.map(purpose => ({ purpose, count: rows.filter(row => row.purpose === purpose).length })).filter(p => p.count > 0)
 }
 
+/**
+ * The agents the line-ups are for, with how many, in the order the rows come
+ * (so the comp's agents first after `lineupsForStrat`). Names match ignoring
+ * case; the first spelling met is kept.
+ */
+export function agentsOf(rows: ReadonlyArray<Pick<Lineup, 'agent'>>): { agent: string; count: number }[] {
+  const out: { agent: string; count: number }[] = []
+  for (const row of rows) {
+    const known = out.find(a => same(a.agent, row.agent))
+    if (known) known.count += 1
+    else out.push({ agent: row.agent, count: 1 })
+  }
+  return out
+}
+
 /** What adding a line-up did. */
 export interface PlacedLineup {
   step: PlayStep

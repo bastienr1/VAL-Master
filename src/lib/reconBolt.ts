@@ -1,5 +1,5 @@
 /**
- * Sova's Recon Bolt as the game runs it (docs/plays-editor-v2.md §2.34). Every
+ * Sova's Recon Bolt as the game runs it (docs/plays-editor-v2.md §2.35). Every
  * figure is read from the game files (13.10): the actor
  * `GameObject_Hunter_Q_SonarBolt` (InitialPingDelay 0.7 s, DelayBetweenPings
  * 1.6 s), the tuning table `AbilityTuning_Hunter_Q_RevealBolt` (MaxPulses 2)

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Check, Plus, X } from 'lucide-react'
 import { LINEUP_PURPOSES, PURPOSE_LABELS, recipeLine, type Lineup, type LineupPurpose } from '../../lib/lineupModel'
-import { purposesOf } from '../../lib/lineupRecall'
+import { agentsOf, purposesOf } from '../../lib/lineupRecall'
 import AgentIcon from './AgentIcon'
 
 interface LineupPickerProps {
@@ -36,11 +36,16 @@ const chip = (on: boolean) =>
  */
 export default function LineupPicker(props: LineupPickerProps) {
   const { rows, loading, problem, where, counts } = props
+  const [agent, setAgent] = useState<string | null>(null)
   const [purpose, setPurpose] = useState<LineupPurpose | null>(null)
-  const purposes = purposesOf(rows, LINEUP_PURPOSES)
-  // A purpose no line-up has any more (one was deleted) falls back to all.
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const agents = agentsOf(rows)
+  // An agent or purpose no line-up has any more (one was deleted) falls back to all.
+  const pickedAgent = agent && agents.some(a => same(a.agent, agent)) ? agent : null
+  const ofAgent = pickedAgent ? rows.filter(row => same(row.agent, pickedAgent)) : rows
+  const purposes = purposesOf(ofAgent, LINEUP_PURPOSES)
   const picked = purpose && purposes.some(p => p.purpose === purpose) ? purpose : null
-  const shown = picked ? rows.filter(row => row.purpose === picked) : rows
+  const shown = picked ? ofAgent.filter(row => row.purpose === picked) : ofAgent
 
   return (
     <div
@@ -56,6 +61,23 @@ export default function LineupPicker(props: LineupPickerProps) {
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {agents.length > 1 && (
+        <div role="group" aria-label="Agent" className="flex flex-wrap items-center gap-0.5 px-2.5 py-1.5 border-b border-bg-elevated">
+          <button type="button" onClick={() => setAgent(null)} aria-pressed={pickedAgent === null} className={chip(pickedAgent === null)}>
+            All
+          </button>
+          {agents.map(a => {
+            const on = pickedAgent !== null && same(pickedAgent, a.agent)
+            return (
+              <button key={a.agent} type="button" onClick={() => setAgent(on ? null : a.agent)} aria-pressed={on} title={a.agent} className={`${chip(on)} inline-flex items-center gap-1`}>
+                <AgentIcon name={a.agent} size={14} />
+                {a.agent} <span className="font-stats text-text-muted">{a.count}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {purposes.length > 1 && (
         <div role="group" aria-label="Purpose" className="flex flex-wrap items-center gap-0.5 px-2.5 py-1.5 border-b border-bg-elevated">

@@ -186,7 +186,7 @@ export interface PlayCanvasProps {
   zoomAt?: 'top' | 'bottom'
   /**
    * What blocks sight on the map (§2.12), on a replay: a Recon Bolt's waves
-   * light only what it can see (§2.34). Without it they fill their whole disc.
+   * light only what it can see (§2.35). Without it they fill their whole disc.
    */
   sight?: SightGrid | null
 }
@@ -746,7 +746,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   // new grid object (another round, another step) repaints too.
   const controlVersion = control?.version
   const controlN = control?.n
-  // What each Recon Bolt can see, about where it stuck, out to its reach (§2.34).
+  // What each Recon Bolt can see, about where it stuck, out to its reach (§2.35).
   const reconSightCache = useRef(new Map<string, ReadonlyArray<readonly [number, number]>>())
   const reconSightGrid = useRef<SightGrid | null>(null)
   if (reconSightGrid.current !== sight) {
@@ -1688,7 +1688,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         return plain
       }
       case 'reveal': {
-        // Sova's Recon Bolt sweeps its waves as the game shows them (§2.34).
+        // Sova's Recon Bolt sweeps its waves as the game shows them (§2.35).
         if (item.age !== null && isReconBolt(item.agent, item.slot)) {
           return <ReconScan id={item.id} r={r} age={item.age} sight={reconSight(item)} enemy={thrownByEnemy(item)} k={k} />
         }
@@ -2210,7 +2210,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   }
 
   /**
-   * A player a Recon Bolt shows (§2.34): the game's outline of a revealed
+   * A player a Recon Bolt shows (§2.35): the game's outline of a revealed
    * enemy round their tile, a hot core and a magenta edge, and a ring leaving
    * the tile as the wave finds them. Whole while the game shows them, then
    * fading.
@@ -2866,6 +2866,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
               {arrowsOf(recall.arrows)}
               {pathsOf(recall.agents)}
               {tilesOf(recall.agents)}
+              {/* A line-up shown on a match (§2.34): the pin where you stand. */}
+              {recall.markers.filter(m => m.id.startsWith('recall:stand:')).map(renderMarker)}
             </g>
           )}
           <g>{killLayer}</g>

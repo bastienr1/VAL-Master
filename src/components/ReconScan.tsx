@@ -1,5 +1,5 @@
 /**
- * Sova's Recon Bolt on the plays board (docs/plays-editor-v2.md §2.34): its
+ * Sova's Recon Bolt on the plays board (docs/plays-editor-v2.md §2.35): its
  * two sonar waves sweeping out from where it stuck, as the game shows them.
  * Each wave spreads to 30 m over 1.875 s and lights only what the bolt can
  * see: `sight` is its line of sight, cut by the map's walls. Behind the front

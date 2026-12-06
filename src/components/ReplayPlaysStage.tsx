@@ -85,7 +85,7 @@ export default function ReplayPlaysStage({ bundle, open, names, store, skin, ove
   const trails = shown?.layers.trails ?? false
   const utility = shown?.layers.utility ?? true
   const pawns = shown?.layers.pawns ?? true
-  // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.34).
+  // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.35).
   const sight = useSightGrid(open.map)
   const pawnIds = useMemo(() => pawnEffectIds(bundle, open.ids), [bundle, open])
   const abilityVisible = useCallback((id: string) => (pawnIds.has(id) ? pawns : utility), [pawnIds, pawns, utility])
