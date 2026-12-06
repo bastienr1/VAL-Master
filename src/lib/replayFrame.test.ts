@@ -367,6 +367,31 @@ test('a throw never pairs with the landing of another key, and Sova\'s Shock Bol
   nearPos(bolt[0].from, 0.6, 0.6, 'from')
 })
 
+test('Sova’s Recon Bolt reaches 30 m for its two waves, and whom it showed comes from the bundle', () => {
+  const bundle = utilityFixture()
+  bundle.casts = []
+  bundle.effects = [
+    { start: 110000, end: 112300, kind: 'other', agent: 'Hunter', cls: 'GameObject_Hunter_Q_SonarBolt_C', x: 3000, y: 1000, owner: SOVA },
+  ]
+  const ids = createFrameIds()
+  const at = (t: number) => frameStep(bundle, t, lookup, T, ids)
+  // Round 2: Jett is alive again.
+  const bolt = abilities(at(111000)).find(a => a.agent === 'Sova')!
+  assert.deepEqual({ slot: bolt.slot, family: bolt.family, radius: bolt.radius, age: bolt.age }, { slot: 'Ability2', family: 'reveal', radius: 3000, age: 1000 })
+  // A bundle from before reducer 0.8.0 does not say whom it showed: nobody is marked.
+  assert.equal(agentNamed(at(111700), 'Jett')!.revealed, undefined)
+  // Its waves are drawn after its actor ends, until the second has spread and faded.
+  assert.ok(abilities(at(114600)).some(a => a.agent === 'Sova'))
+  assert.ok(!abilities(at(114700)).some(a => a.agent === 'Sova'))
+
+  bundle.reveals = { [JETT]: [[111200, 112200]] }
+  const later = at(111700)
+  assert.equal(agentNamed(later, 'Jett')!.revealed, 500)
+  assert.equal(agentNamed(at(112700), 'Jett')!.revealed, 1500)
+  assert.equal(agentNamed(at(112700), 'Omen')!.revealed, undefined)
+  assert.equal(agentNamed(at(113000), 'Jett')!.revealed, undefined)
+})
+
 test('a thrown thing that lands carries its whole track, each point with how long ago it was passed', () => {
   const bundle = utilityFixture()
   bundle.casts = []
@@ -448,7 +473,7 @@ test('utility that never closed counts down to the end of the round', () => {
   const bundle = utilityFixture()
   bundle.casts = []
   const { end } = roundSpan(bundle, roundAt(bundle, 60000))
-  bundle.effects = [{ start: 60000, end: null, kind: 'smoke', agent: 'Smonk', cls: 'GameObject_Smonk_NewSmoke_C', x: 0, y: 0, owner: SOVA }]
+  bundle.effects = [{ start: 60000, end: null, kind: 'smoke', agent: 'Smonk', cls: 'GameObject_Smonk_NewSmoke_C', x: 0, y: 0, owner: OMEN }]
   const halfway = 60000 + (end - 60000) / 2
   near(abilities(frameStep(bundle, halfway, lookup, T, createFrameIds()))[0].life, 0.5, 'life')
 })

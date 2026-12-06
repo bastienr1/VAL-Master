@@ -4,7 +4,7 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { blindAt, KIT_GLOW_MS, kitAt, vitalsAt } from './replayKit.ts'
+import { blindAt, KIT_GLOW_MS, kitAt, revealedAt, vitalsAt } from './replayKit.ts'
 import type { ReplayKit } from './replayBundle.ts'
 
 const kit: ReplayKit = {
@@ -76,4 +76,13 @@ test('health and armour are the last the game reported, a full 100 before that',
   assert.deepEqual(vitalsAt(rows, 40500), { hp: 74, armor: 12 })
   assert.deepEqual(vitalsAt(rows, 90000), { hp: 39, armor: 0 })
   assert.deepEqual(vitalsAt([], 90000), { hp: 100, armor: 0 })
+})
+
+test('a Recon reveal is measured from its start, kept for its fade, and the latest wins', () => {
+  const windows: [number, number][] = [[1000, 2000], [3000, 4000]]
+  assert.equal(revealedAt(windows, 900, 600), null)
+  assert.equal(revealedAt(windows, 1500, 600), 500)
+  assert.equal(revealedAt(windows, 2500, 600), 1500)
+  assert.equal(revealedAt(windows, 2700, 600), null)
+  assert.equal(revealedAt(windows, 3100, 600), 100)
 })

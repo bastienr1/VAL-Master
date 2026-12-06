@@ -165,6 +165,8 @@ export interface ReplayBundle {
   vitals?: Record<string, ReplayVitals>
   /** Reducer 0.6.0, by subject: the [start, end] of each flash or nearsight that hit them, in time order. */
   blinds?: Record<string, Array<[number, number]>>
+  /** Reducer 0.8.0, by subject: the [start, end] of each time a Recon Bolt's wave showed them to the other team. */
+  reveals?: Record<string, Array<[number, number]>>
 }
 
 /** A file that is not a usable bundle. The message is written for the person who picked it. */

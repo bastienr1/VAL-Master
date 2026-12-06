@@ -1629,6 +1629,73 @@ all cleared them; the Strategizer's picker on "A Main Execute" unchanged with
 one agent. No map and side has line-ups for two agents yet, so the agent
 chips are covered by `agentsOf`'s test only.
 
+### 2.35 Sova's Recon Bolt, as in the game
+
+On a replay Sova's Recon Bolt sweeps its two sonar waves as the game shows
+them, in place of the plain dashed reveal of §2.14, and every enemy a wave
+finds is marked on their tile for as long as the game showed them (Bastien,
+2026-12-06, with two pictures from the game: the scanned enemies' outlines and
+the scan lines on the walls).
+
+- **The figures** (`src/lib/reconBolt.ts`, pure, tested), from the game files
+  (13.10): `GameObject_Hunter_Q_SonarBolt` (InitialPingDelay 0.7 s,
+  DelayBetweenPings 1.6 s), `AbilityTuning_Hunter_Q_RevealBolt` (MaxPulses 2)
+  and each wave, `GameObject_Hunter_Q_SonarPing` (MaxSonarRadius 30 m,
+  SonarSpreadTime 1.875 s). The replays agree: the bolt's actor lives 2.3 s,
+  its waves start 0.7 s and 2.3 s after it lands and live 1.87 s. The
+  catalogue gives Sova's E a 30 m reach and `timed('reveal', 4675)`: shown
+  until the second wave has spread and faded, after its actor ends.
+- **The scan** (`src/components/ReconScan.tsx`, SVG). Each wave spreads from
+  the bolt at an even speed and lights only what the bolt can see: 360 rays
+  cast on the map's sight grid (§2.12), cached while the bolt stays put. The
+  ground it has swept carries the game's cyan scan lines (a 1.2 m grid),
+  brightest in the 5 m behind the front; the front is a bright ring; the walls
+  it has reached glow along their edge (only where two neighbouring rays both
+  stopped at a wall, so the edge of a shadow stays dark). Red for an enemy's,
+  as the Shock Bolt (§2.22). The bolt is a bright point while its actor
+  lives, pulsing as each wave leaves. It has no token and no clock: the waves
+  are its clock (§2.24). In a strat it is the plain dashed reveal.
+- **Walls only.** The sight grid is the minimap's wall lines: smokes, height
+  and doors are not taken into account for the scan's shape. Whom it showed
+  does not depend on that (next point).
+- **Whom it showed, from the game.** Reducer 0.8.0 writes `bundle.reveals`:
+  by player, the [start, end] of each time a Recon wave showed them to the
+  other team. The game sends every body of a team the list of enemy bodies it
+  is shown (`ShooterCharacterVisionComponent.VisibleCharacterOverrides`).
+  It is sent as a change, not whole: the list's new length, then only the
+  entries that changed, each as its 1-based position, two bytes, the body's
+  net guid and a 0, ended by a 0 position, all packed ints. The reducer keeps
+  the list of every receiving body and applies each change; reading a change
+  as the whole list gave reveals of a few ms that never happened. The list
+  also carries what cameras, darts and other reveals show, so a reveal is
+  kept only when it starts within 0.6 s of the moment a wave of the same team
+  reaches that player (30 m in 1.875 s), and is cut at 1.25 s (a player shown
+  longer is being shown by something else as well). On Ascent 2de69be2 that is
+  20 reveals from 71 waves, nearly all within 0.12 s of the wave's arrival;
+  across the 43 rebuilt matches, 248 reveals, all but two between 0.9 and
+  1.26 s (the two were shown for about 0.1 s). A frame carries `revealed` on the agent: ms since the wave found
+  them, while it is drawn (the reveal, then 0.6 s of fade).
+- **Only whom the game showed.** A player is marked only when the replay
+  says the game showed them: being inside the wave's reach and line of sight
+  is not enough (heights, smokes and the game's own checks decide, and the
+  map's wall lines know none of them). A bundle from before reducer 0.8.0 has
+  no record, so on it nobody is marked; the waves are still drawn. Rebuilding
+  it (`npm run replay:ingest -- --all --force`, then the linked replay
+  folder in the Match Library) adds the record.
+- **The mark on a tile** (`revealGlow` in `PlayCanvas.tsx`): the game's
+  outline of a revealed enemy round the tile, a hot amber core (`#FFC23D`)
+  in a magenta edge (`#FF3D8B`), and a ring leaving the tile in the first
+  0.55 s. Whole while the game shows them, fading over 0.6 s after.
+- **Where the sight grid comes from.** It is loaded for every replay now, not
+  only with view cones on; both replay canvases (the review's and the
+  Strategizer's) pass it as `sight`. A canvas without one draws the scan as a
+  full disc.
+
+**Checked** on a throwaway page drawing frames of Ascent 2de69be2 (round 3,
+t = 304.9 to 307.7 s): both waves, the wall glow, the first and second reveal
+of the same enemy, with the rebuilt bundle; the old one marks nobody.
+Not checked in the signed-in app, nor with a bundle rebuilt by `ingest.py`.
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts

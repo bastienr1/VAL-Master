@@ -107,7 +107,7 @@ const TABLE: Record<string, Record<AbilitySlot, Entry>> = {
   sage: { Grenade: 'wall', Ability1: ['slow', 600], Ability2: 'other', Ultimate: 'ult' }, // not found, estimate
   skye: { Grenade: 'other', Ability1: 'drone', Ability2: 'flash', Ultimate: 'drone' },
   // Shock Bolt 4 m outer.
-  sova: { Grenade: 'drone', Ability1: ['molly', 400], Ability2: 'recon', Ultimate: 'wall' },
+  sova: { Grenade: 'drone', Ability1: ['molly', 400], Ability2: ['recon', 3000], Ultimate: 'wall' },
   // Special Delivery 5.25 m outer, Guided Salvo 4.5 m outer; Armageddon a
   // strip 12 m wide (half the width).
   tejo: { Grenade: 'drone', Ability1: ['stun', 525], Ability2: ['molly', 450], Ultimate: ['molly', 600] },
@@ -241,7 +241,8 @@ const LOOKS: Record<string, [Look, Look, Look, Look]> = {
   sage: ['wall', 'zone', 'self', 'self'],
   skye: ['self', 'scout', 'burst', 'scout'],
   // Shock Bolt arms for 0.4 s and its blast is seen for 0.45 s (shockDart.ts); its actor stays 4 s.
-  sova: ['scout', timed('burst', 850), 'reveal', 'self'],
+  // Recon Bolt: two waves, 0.7 s and 2.3 s after it lands, each spreading 1.875 s (reconBolt.ts), then a fade.
+  sova: ['scout', timed('burst', 850), timed('reveal', 4675), 'self'],
   tejo: ['scout', 'burst', 'zone', 'zone'],
   veto: ['device', 'device', 'device', 'self'],
   viper: ['zone', 'cloud', 'wall', 'cloud'],

@@ -54,6 +54,19 @@ export function blindAt(windows: ReadonlyArray<readonly [number, number]>, t: nu
   return null
 }
 
+/**
+ * Ms since a Recon Bolt's wave showed a player at `t`, while it shows them and
+ * for `fadeMs` after; null otherwise. The latest reveal wins.
+ */
+export function revealedAt(windows: ReadonlyArray<readonly [number, number]>, t: number, fadeMs: number): number | null {
+  let since: number | null = null
+  for (const [start, end] of windows) {
+    if (start > t) break
+    if (t <= end + fadeMs) since = t - start
+  }
+  return since
+}
+
 const maxCache = new WeakMap<ReplayCharges, number>()
 function maxOf(rows: ReplayCharges): number {
   let max = maxCache.get(rows)
