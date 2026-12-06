@@ -53,7 +53,8 @@ import {
   type AbilityFamily,
   type AbilityLook,
 } from './agentAbilities.ts'
-import { blindAt, kitAt, vitalsAt } from './replayKit.ts'
+import { blindAt, kitAt, revealedAt, vitalsAt } from './replayKit.ts'
+import { RECON_REVEAL_FADE_MS } from './reconBolt.ts'
 import { classInfo, type EffectClassInfo } from './utilityClasses.ts'
 
 export interface ReplayAgentInfo { name: string; abilities: { slot: AbilitySlot; name: string }[] }
@@ -541,6 +542,9 @@ export function frameStep(
     const blinds = bundle.blinds?.[player.subject]
     const blind = blinds ? blindAt(blinds, t) : null
     if (blind !== null) el.blind = blind
+    const reveals = bundle.reveals?.[player.subject]
+    const revealed = reveals ? revealedAt(reveals, t, RECON_REVEAL_FADE_MS) : null
+    if (revealed !== null) el.revealed = revealed
     elements.push(el)
   }
 

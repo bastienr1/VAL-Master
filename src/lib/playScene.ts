@@ -168,6 +168,8 @@ export interface PlacedAgent {
   armor: number | null
   /** How much of a flash on the agent is left, 1…0, on a replay frame; null when they can see. */
   blind: number | null
+  /** Ms since a Recon Bolt showed them to the other team, while that is drawn, on a replay frame; null otherwise. */
+  revealed: number | null
   /** Kept where the match had them (strategy mode, §2.29): drawn faded. */
   seen: boolean
   /** Where the agent is drawn: exactly the placed point, even over another agent. */
@@ -397,6 +399,7 @@ export function sceneForStep(
           hp: el.hp ?? null,
           armor: el.armor ?? null,
           blind: el.blind ?? null,
+          revealed: el.revealed ?? null,
           seen: el.seen === true,
           x: at[0],
           y: at[1],

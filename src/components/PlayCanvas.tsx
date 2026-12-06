@@ -60,6 +60,9 @@ import { incendiaryClock, isIncendiary } from '../lib/incendiary'
 import { isPoisonCloud } from '../lib/poisonCloud'
 import { isProwler } from '../lib/prowler'
 import { isShockDart, shockSeed } from '../lib/shockDart'
+import { isReconBolt, revealStrength } from '../lib/reconBolt'
+import { castRay, type SightGrid } from '../lib/sightGrid'
+import { ReconScan } from './ReconScan'
 import { RuseSmoke } from './RuseSmoke'
 import { NebulaSmoke } from './NebulaSmoke'
 import { SkySmoke } from './SkySmoke'
@@ -181,6 +184,11 @@ export interface PlayCanvasProps {
    * and the percentage.
    */
   zoomAt?: 'top' | 'bottom'
+  /**
+   * What blocks sight on the map (§2.12), on a replay: a Recon Bolt's waves
+   * light only what it can see (§2.34). Without it they fill their whole disc.
+   */
+  sight?: SightGrid | null
 }
 
 /** What the page can ask of the canvas: its `+` / `-` / `0` keys zoom about the centre. */
@@ -320,6 +328,13 @@ const BLIND_GLOW = 7
 const BLIND_FLOOR = 0.35
 const BLIND_BADGE_R = 9
 const BLIND_ICON_SCALE = 0.55
+/** Rays cast from a Recon Bolt to find what it can see. */
+const RECON_RAYS = 360
+/** The game's look of a player a Recon Bolt shows: a hot core and a magenta edge (its outline in the world). */
+const REVEAL_CORE = '#FFC23D'
+const REVEAL_EDGE = '#FF3D8B'
+/** The ring that leaves a revealed tile when the wave finds them, and how long it takes. */
+const REVEAL_POP_MS = 550
 /** Health and armour (§2.17): bars at the left of the tile, health next to it, filling from the bottom. */
 const VITAL_WIDTH = 5
 const VITAL_GAP = 3
@@ -652,6 +667,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     control,
     flyThrows = false,
     zoomAt = 'top',
+    sight = null,
   },
   ref,
 ) {
@@ -730,6 +746,32 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   // new grid object (another round, another step) repaints too.
   const controlVersion = control?.version
   const controlN = control?.n
+  // What each Recon Bolt can see, about where it stuck, out to its reach (§2.34).
+  const reconSightCache = useRef(new Map<string, ReadonlyArray<readonly [number, number]>>())
+  const reconSightGrid = useRef<SightGrid | null>(null)
+  if (reconSightGrid.current !== sight) {
+    reconSightGrid.current = sight
+    reconSightCache.current.clear()
+  }
+  const reconSight = (item: PlacedAbility): ReadonlyArray<readonly [number, number]> | null => {
+    if (!sight) return null
+    const key = `${item.id}:${item.x.toFixed(1)}:${item.y.toFixed(1)}:${item.r.toFixed(1)}:${scene.turns}`
+    const hit = reconSightCache.current.get(key)
+    if (hit) return hit
+    const from = viewToImage(scene.view, item.x, item.y, scene.turns)
+    const polygon: Array<[number, number]> = []
+    for (let i = 0; i < RECON_RAYS; i++) {
+      const angle = (i / RECON_RAYS) * Math.PI * 2
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+      const far = viewToImage(scene.view, item.x + cos * item.r, item.y + sin * item.r, scene.turns)
+      const stop = castRay(sight, from.u, from.v, far.u - from.u, far.v - from.v)
+      const whole = Math.hypot(far.u - from.u, far.v - from.v)
+      const share = whole > 0 ? Math.min(1, Math.hypot(stop.u - from.u, stop.v - from.v) / whole) : 1
+      polygon.push([cos * item.r * share, sin * item.r * share])
+    }
+    reconSightCache.current.set(key, polygon)
+    return polygon
+  }
   const controlUrl = useMemo(
     () => (control && controlN ? paintControl(control, skin) : null),
     // `controlVersion` is the point: the lint cannot see an in-place mutation.
@@ -1581,7 +1623,9 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
 
   /** Whether an ability is one the board draws as the game does: such an area says what it is and needs no token. */
   const hasGameLook = (item: PlacedAbility) =>
-    (item.family === 'cloud' && gameSmoke(item, null) !== null) || (item.family === 'zone' && gameMolly(item, null) !== null)
+    (item.family === 'cloud' && gameSmoke(item, null) !== null) ||
+    (item.family === 'zone' && gameMolly(item, null) !== null) ||
+    (item.family === 'reveal' && item.age !== null && isReconBolt(item.agent, item.slot))
 
   /**
    * What the clock of a game-look area counts, null when it has none (in a
@@ -1590,6 +1634,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
    * actor outlives the fire by seconds in which nothing hurts (§2.25).
    */
   const gameClock = (item: PlacedAbility): { life: number | null; seconds: number | null } | null => {
+    // A Recon Bolt's waves are their own clock.
+    if (item.family === 'reveal') return null
     if (item.family === 'zone') {
       if (item.age === null) return null
       return isIncendiary(item.agent, item.slot) ? incendiaryClock(item.age) : hotHandsClock(item.age)
@@ -1642,6 +1688,10 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         return plain
       }
       case 'reveal': {
+        // Sova's Recon Bolt sweeps its waves as the game shows them (§2.34).
+        if (item.age !== null && isReconBolt(item.agent, item.slot)) {
+          return <ReconScan id={item.id} r={r} age={item.age} sight={reconSight(item)} enemy={thrownByEnemy(item)} k={k} />
+        }
         if (life === null) return <circle r={r} {...hollow} />
         const phase = ((1 - life) * REVEAL_PULSES) % 1
         return (
@@ -2159,6 +2209,26 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     return <rect x={-size} y={-size} width={size * 2} height={size * 2} rx={TILE_RX + 3} fill="none" stroke={WHITE} strokeOpacity={0.6 * blindStrength(left)} strokeWidth={BLIND_GLOW} transform={tileSized} pointerEvents="none" />
   }
 
+  /**
+   * A player a Recon Bolt shows (§2.34): the game's outline of a revealed
+   * enemy round their tile, a hot core and a magenta edge, and a ring leaving
+   * the tile as the wave finds them. Whole while the game shows them, then
+   * fading.
+   */
+  const revealGlow = (ms: number) => {
+    const strength = revealStrength(ms)
+    if (strength <= 0) return null
+    const pop = ms < REVEAL_POP_MS ? ms / REVEAL_POP_MS : null
+    const edge = HALF + 4
+    return (
+      <g pointerEvents="none" transform={tileSized}>
+        <rect x={-edge} y={-edge} width={edge * 2} height={edge * 2} rx={TILE_RX + 4} fill="none" stroke={REVEAL_EDGE} strokeOpacity={0.55 * strength} strokeWidth={8} />
+        <rect x={-edge} y={-edge} width={edge * 2} height={edge * 2} rx={TILE_RX + 4} fill="none" stroke={REVEAL_CORE} strokeOpacity={strength} strokeWidth={2.5} />
+        {pop !== null && <circle r={edge + pop * TILE} fill="none" stroke={REVEAL_CORE} strokeOpacity={0.9 * (1 - pop)} strokeWidth={3 * (1 - pop) + 0.5} />}
+      </g>
+    )
+  }
+
   /** The white over a flashed agent's portrait, and a small crossed-out eye at its corner. */
   const blindOver = (left: number) => (
     <g pointerEvents="none" transform={tileSized}>
@@ -2252,6 +2322,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
           opacity={agent.seen ? SEEN_OPACITY : undefined}
         >
           {killerRing(agent.id, agent.team === 'enemy' ? skin.enemy : skin.ally)}
+          {agent.revealed !== null && revealGlow(agent.revealed)}
           {agent.blind !== null && blindGlow(agent.blind)}
           {tile(agent.agent, ringOf(agent))}
           {agent.blind !== null && blindOver(agent.blind)}

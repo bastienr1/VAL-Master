@@ -111,6 +111,8 @@ export interface AgentElement {
   armor?: number
   /** A replay frame's: how much of a flash on this agent is left, 1…0. Not kept in a strat. */
   blind?: number
+  /** A replay frame's: ms since a Recon Bolt's wave showed them to the other team, while that is drawn. Not kept in a strat. */
+  revealed?: number
   /**
    * Where the match really had them: an enemy of a strat built from a review
    * (strategy mode, §2.29), kept as seen so the plan answers real positions.
@@ -185,6 +187,7 @@ export interface AbilityElement {
   course?: CoursePoint[]
   /** A replay frame's wave: where its front is now, `at` being where it started. Not kept in a strat. */
   reach?: PlayPos
+
 }
 
 export interface PenElement {
@@ -619,6 +622,8 @@ function parseElements(
         if (armor !== null && armor >= 0) el.armor = armor
         const blind = finite(e.blind)
         if (blind !== null && blind > 0 && blind <= 1) el.blind = blind
+        const revealed = finite(e.revealed)
+        if (revealed !== null && revealed >= 0) el.revealed = revealed
         elements.push(el)
         break
       }

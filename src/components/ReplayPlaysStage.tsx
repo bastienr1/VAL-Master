@@ -85,7 +85,8 @@ export default function ReplayPlaysStage({ bundle, open, names, store, skin, ove
   const trails = shown?.layers.trails ?? false
   const utility = shown?.layers.utility ?? true
   const pawns = shown?.layers.pawns ?? true
-  const sight = useSightGrid(cones ? open.map : null)
+  // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.34).
+  const sight = useSightGrid(open.map)
   const pawnIds = useMemo(() => pawnEffectIds(bundle, open.ids), [bundle, open])
   const abilityVisible = useCallback((id: string) => (pawnIds.has(id) ? pawns : utility), [pawnIds, pawns, utility])
 
@@ -111,6 +112,7 @@ export default function ReplayPlaysStage({ bundle, open, names, store, skin, ove
     <div className="absolute inset-0" style={{ backgroundColor: canvasSkin(skin).back }}>
       <PlayCanvas
         map={open.map}
+        sight={sight}
         // "My side" on: the map turns with the owner's side. Off: attackers at the bottom.
         side={shown.layers.flip ? roundSide(shown.round) : 'attack'}
         step={shown.step}

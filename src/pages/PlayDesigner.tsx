@@ -758,7 +758,8 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const replayMask = controlMaskFor(replay)
   const pawnIds = useMemo(() => (replay ? pawnEffectIds(replay.bundle, replay.ids) : null), [replay])
   const { cones: coneLayer, trails: trailLayer, utility: utilityLayer, pawns: pawnLayer } = layers
-  const sight = useSightGrid(replay && coneLayer ? gameMap : null)
+  // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.34).
+  const sight = useSightGrid(replay ? gameMap : null)
   const abilityVisible = useCallback(
     (id: string) => (pawnIds?.has(id) ? pawnLayer : utilityLayer),
     [pawnIds, pawnLayer, utilityLayer],
@@ -1243,6 +1244,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
           delete agent.hp
           delete agent.armor
           delete agent.blind
+          delete agent.revealed
           return agent
         }
         if (el.kind !== 'ability') return el
@@ -1911,6 +1913,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                 edited={inReplay ? live?.step : null}
                 control={stepControl}
                 motionAt={inReplay ? motionAt : null}
+                sight={inReplay ? sight : null}
                 killsAt={inReplay ? killsAt : null}
                 abilityVisible={inReplay ? abilityVisible : undefined}
                 map={gameMap}

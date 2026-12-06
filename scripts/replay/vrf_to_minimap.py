@@ -35,7 +35,7 @@ import duckdb
 import _env
 
 SCHEMA = 1
-REDUCER_VERSION = "0.7.0"
+REDUCER_VERSION = "0.8.0"
 # 0.2.0: effects also hold the ability actors vrfkit's keyword filter leaves out (Sova's bolts,
 #        Raze's grenades, KAY/O's knife, Fade's prowlers...), with `kind` "other".
 # 0.3.0: effects may carry `points` (a wall's shape, point by point, timed) and `track` (a
@@ -45,6 +45,8 @@ REDUCER_VERSION = "0.7.0"
 #        its `track` is where it was thrown from and where the game says it went off.
 # 0.6.0: `blinds`: by player, the [start, end] of every flash and nearsight that hit them.
 # 0.7.0: `vitals`: by player, [t, health, armour] whenever either changes.
+# 0.8.0: `reveals`: by player, the [start, end] of every time a Recon Bolt's wave showed them to the
+#        other team.
 
 # Leaf prefixes of the actors an ability puts in the world; `Ability_` controllers and `Gun_` weapons
 # are not among them.
@@ -112,6 +114,15 @@ BLIND_MIN_MS = 200
 NEARSIGHT_SOURCES = {"Projectile_Wraith_Q_NearsightMissile_C", "GameObject_Vampire_4_NearsightAOE_Source_C"}
 NEARSIGHT_STATS = {"EnemiesNearsighted", "AlliesNearsighted"}
 NEARSIGHT_AFTER_MS = 4000
+# Recon Bolt (GameObject_Hunter_Q_SonarPing): each wave spreads 30 m in 1.875 s, so it reaches a player
+# d cm away d / 1.6 ms after the ping starts. A reveal that starts this close to that moment is the
+# wave's; the others in the same list come from cameras, darts and the like.
+SONAR_PING = "GameObject_Hunter_Q_SonarPing_C"
+SONAR_CM_PER_MS = 3000 / 1875
+SONAR_RADIUS_CM = 3000
+SONAR_LAG_MS = 600
+# A wave shows a player for 1.0 s. When they stay shown longer, something else is showing them.
+SONAR_REVEAL_MAX_MS = 1250
 EFFECT_STAT = re.compile(r"^AbilityCastsThisRound\[(\d+)\]\.Effects\[(\d+)\]\.LocalizedStat_")
 EFFECT_TARGET = re.compile(r"^AbilityCastsThisRound\[(\d+)\]\.Effects\[(\d+)\]\.AffectedTargetsArray\[(\d+)\]\.(AffectedPlayer|Value)_")
 
@@ -998,6 +1009,85 @@ def main():
         else:
             del blinds[subject]
 
+    # ---- reveals ---------------------------------------------------------------------------
+    # Every body of a team carries the list of the enemy bodies the team is shown
+    # (ShooterCharacterVisionComponent.VisibleCharacterOverrides). The game sends it as a change:
+    # the list's length, then only the entries that changed, each as its 1-based position, two
+    # bytes, the body's net guid and a 0, ended by a 0 position (all packed ints). Kept: what a
+    # Recon Bolt's wave showed, [start, end].
+    team_by_subject = {p["subject"]: p["team"] for p in players}
+
+    def packed(data, at):
+        value, shift = 0, 0
+        while at < len(data):
+            byte = data[at]
+            at += 1
+            value |= (byte >> 1) << shift
+            shift += 7
+            if not byte & 1:
+                break
+        return value, at
+
+    def apply(entries, raw):
+        """The list after one change; None when the bytes do not read as one."""
+        data = bytes(raw or b"")
+        if not data:
+            return None
+        length, at = packed(data, 0)
+        entries = (entries + [None] * length)[:length]
+        while at < len(data):
+            index, at = packed(data, at)
+            if index == 0:
+                return entries
+            if at + 2 > len(data) or index > length:
+                return None
+            at += 2  # property size, 32 bits
+            guid, at = packed(data, at)
+            _, at = packed(data, at)
+            entries[index - 1] = guid
+        return None
+
+    def place(subject, t):
+        rows = by_player.get(subject) or []
+        at = bisect.bisect_right([row[0] for row in rows], t) - 1
+        return (rows[at][1], rows[at][2]) if at >= 0 else None
+
+    pings = [e for e in effects if e["cls"] == SONAR_PING and e["owner"] in team_by_subject]
+    shown, opened, reveals, lists, unread = {}, {}, {}, {}, 0
+    for t, guid, raw in con.execute("""
+            select time_ms, actor_net_guid, raw_bits from fields
+            where field_name = 'VisibleCharacterOverrides' order by time_ms, packet_id""").fetchall():
+        viewer = subject_of.get(guid)
+        if viewer is None:
+            continue
+        entries = apply(lists.get(guid, []), raw)
+        if entries is None:
+            unread += 1
+            continue
+        lists[guid] = entries
+        side = team_by_subject.get(viewer)
+        now = {subject_of[g] for g in entries if g in subject_of and team_by_subject.get(subject_of[g]) not in (None, side)}
+        before = shown.get(side, set())
+        for subject in now - before:
+            opened[(side, subject)] = t
+        for subject in before - now:
+            start = opened.pop((side, subject), None)
+            where = place(subject, start) if start is not None else None
+            if where is None:
+                continue
+            for ping in pings:
+                if team_by_subject[ping["owner"]] != side or not ping["start"] - 200 <= start <= ping["start"] + 2500:
+                    continue
+                distance = math.hypot(where[0] - ping["x"], where[1] - ping["y"])
+                if distance <= SONAR_RADIUS_CM + 200 and abs(start - ping["start"] - distance / SONAR_CM_PER_MS) <= SONAR_LAG_MS:
+                    reveals.setdefault(subject, []).append([start, min(t, start + SONAR_REVEAL_MAX_MS)])
+                    break
+        shown[side] = now
+    for windows in reveals.values():
+        windows.sort()
+    warnings.append(f"{sum(len(w) for w in reveals.values())} Recon Bolt reveal(s) from {len(pings)} wave(s)"
+                    + (f"; {unread} vision update(s) not read" if unread else ""))
+
     # ---- write ----------------------------------------------------------------------------
     bundle = {
         "schema": SCHEMA,
@@ -1015,6 +1105,7 @@ def main():
         "kits": kits,
         "vitals": vitals,
         "blinds": blinds,
+        "reveals": reveals,
     }
     raw = json.dumps(bundle, separators=(",", ":")).encode("utf-8")
     bundle_path = out_dir / f"minimap.v{SCHEMA}.json.gz"
