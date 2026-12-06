@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Lineup } from './lineupModel.ts'
-import { lineupCounts, lineupsForStrat, onMap, placeLineup, purposesOf } from './lineupRecall.ts'
+import { agentsOf, lineupCounts, lineupsForStrat, onMap, placeLineup, purposesOf } from './lineupRecall.ts'
 import { parsePlayDoc, type AgentElement, type PlayStep } from './playDoc.ts'
 
 const BIND = '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba'
@@ -41,6 +41,15 @@ test('lineupsForStrat: same map and side, comp agents first, purpose filter', ()
     { purpose: 'execute', count: 1 },
     { purpose: 'post-plant', count: 3 },
   ])
+})
+
+test('agentsOf: each agent once, in the rows\' order, with how many', () => {
+  const rows = [lineup({ agent: 'Viper' }), lineup({ agent: 'Sova' }), lineup({ agent: 'viper' }), lineup({ agent: 'Sova' }), lineup({ agent: 'Sova' })]
+  assert.deepEqual(agentsOf(rows), [
+    { agent: 'Viper', count: 2 },
+    { agent: 'Sova', count: 3 },
+  ])
+  assert.deepEqual(agentsOf([]), [])
 })
 
 test('placeLineup moves the ally already there and keeps their move', () => {
