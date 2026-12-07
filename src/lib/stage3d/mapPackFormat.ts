@@ -35,6 +35,8 @@ export interface PackPart {
 /** The level as `export_web3d.py` describes it (`scene.json`), as far as the app reads it. */
 export interface PackScene {
   map: string
+  /** Whether the map stands in a sea the stage draws round it; packs made before it was written have one. */
+  sea?: boolean
   vertices: number
   triangles: number
   transform: { xMultiplier: number; yMultiplier: number; xScalarToAdd: number; yScalarToAdd: number }

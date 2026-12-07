@@ -1720,10 +1720,23 @@ Ascent page (`C:\Claude-tools\map-3d\index.html`, three.js) and its proposal
   `.gitignore`); each browser keeps its own. The import asks the browser to
   keep the storage (`navigator.storage.persist()`). Parts are opened with
   `DecompressionStream('gzip')`.
-- **The 2D / 3D switch.** Shown in the map's top-right corner (under
-  Theatre's bar in Theatre) when the browser has OPFS and WebGPU or WebGL2
-  (`stage3dSupported`) and this browser has the map's pack
-  (`useHasMapPack`). The choice is kept (`plays.dim`).
+- **The 2D / 3D switch** (`src/components/play/DimSwitch.tsx`). Shown in the
+  map's top-right corner (under Theatre's bar in Theatre) on every map when
+  the browser has OPFS and WebGPU or WebGL2 (`stage3dSupported`), once
+  `useHasMapPack` has looked (it answers undefined until then, so the switch
+  never shows "no pack" first). The choice is kept (`plays.dim`).
+- **A map without its pack.** 3D shows dimmed ("Ascent in 3D needs its pack
+  in this browser") and opens a note under it: what a pack is (the map's
+  level, a .vmpack made with `pack_map.py`, kept in this browser, nothing
+  uploaded), "Add a map pack (.vmpack)" right there, and **Settings → 3D
+  maps** (`/settings#maps-3d`) in a new tab, so the strat open here, saved or
+  not, stays. A pack for this map opens 3D at once; another map's is kept and
+  the note says so ("That pack is Ascent's, now kept in this browser too.
+  Abyss needs its own."). Escape or a press elsewhere closes the note.
+- **Other tabs hear it.** `mapPacks.ts` tells the site's other tabs of every
+  add and remove (`BroadcastChannel('val-master.maps3d')`, opened on first
+  use), so a pack added in Settings beside the Strategizer gives that
+  Strategizer its 3D at once.
 - **The stage** (`src/lib/stage3d/mapStage.js`, typed by `mapStage.d.ts`;
   plain JS because three ships no types): the 3D page ported whole except its
   own replay. WebGPU (512 texture layers) or WebGL2; the baked map, the
@@ -1733,6 +1746,10 @@ Ascent page (`C:\Claude-tools\map-3d\index.html`, three.js) and its proposal
   to compile. `createMapStage(canvas, pack, options)` gives `goTo` (Map,
   Isometric, 3D and between), `setBoard` (A to D, D by default), `turn`,
   `follow`, `project`, `onFrame`, `pause`/`resume`, `dispose`.
+- **A sea only where the map has one.** The pack's scene says `sea` (written
+  by `export_web3d.py`: on for Ascent, off for other maps unless `--sea on`).
+  Without one the stage never draws water and the panel's Water switch is
+  greyed out (`stage.sea`). Packs made before the key keep their sea.
   `src/components/play/MapStage3D.tsx` loads it lazily: three.js stays out of
   the 2D pages. It stays mounted and paused while the page shows 2D, so the
   way back to 3D is instant; it is keyed by the map's name.
@@ -1863,6 +1880,18 @@ the view is held inside it again (its centre from 2, 771 to 410, 744, the
 box's edge on the map's) and 2D pans stop at the map's edge as before; at
 zoom 1 in 2D nothing pans. `npm test` 751 pass, `tsc -b` clean, ESLint clean
 on the changed files.
+
+**Checked, 3D without a pack** on 2026-12-07 (after PR 96 went live and the
+switch could not be found there: the pack added on the dev server stays with
+that address). Signed in on the dev server, a new unsaved strat: on Abyss
+the dimmed 3D opens the note at the top right, Escape and a press on the
+step panel close it, and its link is `/settings#maps-3d` in a new tab; on
+Ascent (pack kept) the plain 3D button, and 3D opens as before. Headless on
+a fresh profile, the note's input given the real 102 MB pack: from Abyss it
+shows "Keeping it…", keeps it and says Abyss needs its own; Ascent then has
+the plain button; with the pack removed, adding it from Ascent's note opens
+3D and closes the note; a change posted from another tab's channel reaches
+this one. `npm test` 751 pass, `tsc -b` and ESLint clean on the changed files.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

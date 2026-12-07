@@ -24,6 +24,7 @@ import { useGameContent, useGameContentNames } from '../hooks/useGameContent'
 import { useMatchNotes } from '../hooks/useMatchNotes'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { stage3dSupported, useHasMapPack } from '../hooks/useMapPack'
+import DimSwitch from '../components/play/DimSwitch'
 import type { FloorLayer } from '../lib/stage3d/floorLayer'
 import { parseCanvasSizes, type CanvasSizes } from '../lib/canvasSizes'
 import { CANVAS_SKINS, canvasSkin, nextCanvasSkin, type CanvasSkinId } from '../lib/canvasSkins'
@@ -732,7 +733,10 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const map = mapPick || (loadId ? '' : (mapNames[0] ?? ''))
   const gameMap = map ? registry?.maps.byName.get(map.trim().toLowerCase()) : undefined
   const mapDrawable = Boolean(gameMap?.transform && gameMap.callouts.length > 0)
-  const pack3d = useHasMapPack(gameMap?.name) && stage3dSupported()
+  // undefined until this browser has looked, so the switch never shows "no pack" first.
+  const hasPack = useHasMapPack(gameMap?.name)
+  const can3d = stage3dSupported()
+  const pack3d = can3d && hasPack === true
   const show3d = dim === '3d' && pack3d && mapDrawable
   // The stage, once opened on a map, stays mounted (paused while 2D) so switching back is instant.
   const [stageMap, setStageMap] = useState<string | null>(null)
@@ -1961,23 +1965,16 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                 onPendingDone={() => setPending(null)}
                 onUnresolved={setUnresolved}
               />
-              {/* The 2D / 3D switch, where this device has the map in 3D; in 3D the stage's own bar has it. */}
-              {pack3d && mapDrawable && !show3d && (
-                <div className={`absolute right-2 ${theatre ? 'top-16' : 'top-2'} z-20`}>
-                  <div role="group" aria-label="2D or 3D" className="flex rounded-lg border border-bg-elevated bg-bg-secondary/90 p-0.5">
-                    <button type="button" aria-pressed className="h-7 px-2 rounded-md text-[11px] font-semibold bg-val-cyan text-bg-primary">
-                      2D
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => chooseDim('3d')}
-                      title="The map in 3D, from this device"
-                      className="h-7 px-2 rounded-md text-[11px] font-semibold text-text-secondary hover:text-val-cyan transition-colors"
-                    >
-                      3D
-                    </button>
-                  </div>
-                </div>
+              {/* The 2D / 3D switch wherever this browser can run 3D: with the map's pack 3D opens it,
+                  without one it says how to add it. In 3D the stage's own bar has the switch. */}
+              {hasPack !== undefined && can3d && mapDrawable && !show3d && (
+                <DimSwitch
+                  key={gameMap.name}
+                  map={gameMap.name}
+                  ready={hasPack}
+                  on3d={() => chooseDim('3d')}
+                  className={`absolute right-2 ${theatre ? 'top-16' : 'top-2'} z-20`}
+                />
               )}
               {toast && (
                 <div className={`absolute ${theatre ? 'top-16' : 'top-2'} left-1/2 -translate-x-1/2 pointer-events-none`}>
