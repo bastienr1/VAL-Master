@@ -1,0 +1,964 @@
+// The 3D map stage (docs/plays-editor-v2.md §2.36): the level drawn in three.js, under the Strategizer's
+// canvas. A port of the 3D test page (C:\Claude-tools\map-3d\index.html, 2026-12-07) as a module: the
+// same WebGPURenderer (WebGL2 when WebGPU is missing), the same map shader in TSL (the slicer, its caps
+// and lids, the game's light, the sky light with its sun and sky shadow maps), the sea, GTAO, SSGI, the
+// depth of field and the grade, all with the same numbers. What changed for the app:
+// - the files come from the map pack on this device (mapPacks.ts), not from a folder on a server;
+// - the panel's switches are `settings`, set by the Strategizer's 3D panel;
+// - where the camera looks and how far it sees come from the canvas over it (`follow`): the canvas
+//   keeps its own zoom and pan, and the stage frames the same part of the map, so a drawing lands on
+//   the floor under it. The views (Map, Isometric, 3D, the board angles A to D) only set the angle;
+// - the page's own replay (players at height, aims, ability looks) is not here: the Strategizer's
+//   replay draws its players on the canvas, laid on this floor.
+// Plain JavaScript like the page, with its types in mapStage.d.ts (three ships no types of its own).
+
+import * as THREE from 'three/webgpu';
+import {
+  Fn, Discard, uniform, uniformArray, attribute, texture, textureLoad, texture3D, vec2, vec3, vec4, ivec2, float, int,
+  mix, clamp, smoothstep, max, min, dot, cross, normalize, dFdx, dFdy, frontFacing, positionWorld, select, abs, sqrt, floor,
+  fract, sin, round, luminance, screenUV, screenSize, pass, renderOutput, sRGBTransferEOTF, time,
+  sign, reference, convertToTexture, perspectiveDepthToViewZ, mrt, output, positionView,
+} from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+
+const DEG = Math.PI / 180;
+const clampJ = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothJ = (lo, hi, x) => { const t = clampJ((x - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t); };
+const mixv = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const ease = t => t * t * (3 - 2 * t);
+const dprNow = () => Math.min(2, window.devicePixelRatio || 1);
+
+// ── Colour: the proof works in display values; here everything is linear before three's tone map ──
+const toLinearJ = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const hexLinear = h => [0, 2, 4].map(i => toLinearJ(parseInt(h.slice(i, i + 2), 16) / 255));
+function neutralJ(c) {   // Khronos PBR Neutral, as three's NeutralToneMapping
+  const x = Math.min(...c), off = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  c = c.map(v => v - off);
+  const peak = Math.max(...c);
+  if (peak < 0.76) return c;
+  const np = 1 - 0.0576 / (peak - 0.52);
+  c = c.map(v => v * np / peak);
+  const g = 1 - 1 / (0.15 * (peak - np) + 1);
+  return c.map(v => v + (np - v) * g);
+}
+/** The linear colour that three's tone map turns into this display colour: for flat colours (paper, air). */
+function untoneJ(display) {
+  const target = display.map(toLinearJ);
+  let guess = target.slice();
+  for (let i = 0; i < 400; i++) { const out = neutralJ(guess); guess = guess.map((v, k) => v + (target[k] - out[k]) * 1.5); }
+  return guess;
+}
+/** The same in the shader, for display colours that vary (the cut stone, the bake on lids, the water). */
+const untone = Fn(([display]) => {
+  const y = sRGBTransferEOTF(clamp(display, 0, 1)).toVar();
+  const peakY = max(y.x, max(y.y, y.z));
+  const peak = select(peakY.greaterThan(0.76), float(0.52).add(float(0.0576).div(max(peakY.oneMinus(), 0.001))), peakY);
+  const c = y.mul(peak.div(max(peakY, 0.00001))).toVar();
+  const lowest = min(c.x, min(c.y, c.z));
+  const x = sqrt(max(lowest, 0).div(6.25));
+  return c.add(select(lowest.lessThan(0.04), x.sub(x.mul(x).mul(6.25)), float(0.04)));
+});
+
+/** The fixed board angles: the map seen from one place, a parallel view. */
+export const BOARDS = {
+  a: { name: 'classic isometric', yaw: 45, pitch: 35.264 },
+  b: { name: 'straight on, 60°', yaw: 0, pitch: 60 },
+  c: { name: 'straight on, 45°', yaw: 0, pitch: 45 },
+  d: { name: 'diamond, 50°', yaw: 45, pitch: 50 },
+};
+/** The highest the time-of-day sun stands (the proof's SUN_TOP). */
+const SUN_TOP = 62 * DEG;
+
+/** The hour whose sun is the game's own, for a level's sun direction (the proof's daylight()). */
+export function gameHourOf(sun) {
+  const s = new THREE.Vector3(...sun).normalize();
+  return 6 + 14 * (1 - Math.asin(Math.min(Math.asin(s.z) / SUN_TOP, 1)) / Math.PI);
+}
+
+/** A WebGPU renderer, or WebGL2 where WebGPU is missing or turns the stage's limits down. */
+async function makeRenderer(canvas, webgl) {
+  if (!webgl && typeof navigator !== 'undefined' && navigator.gpu) {
+    // The small texture sheet has 276 layers; WebGPU's default cap is 256, most desktop GPUs allow 2048.
+    const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, requiredLimits: { maxTextureArrayLayers: 512 } });
+    try {
+      await renderer.init();
+      if (renderer.backend.isWebGPUBackend === true) return renderer;
+    } catch (error) {
+      console.warn('[stage3d] WebGPU did not start, using WebGL2:', error);
+    }
+    renderer.dispose();
+  }
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: true });
+  await renderer.init();
+  return renderer;
+}
+
+/**
+ * Builds the stage on `canvas` from an opened pack's parts.
+ * @param {HTMLCanvasElement} canvas
+ * @param {import('./mapStage').StagePack} pack
+ * @param {import('./mapStage').StageOptions} [options]
+ * @returns {Promise<import('./mapStage').MapStage>}
+ */
+export async function createMapStage(canvas, pack, options = {}) {
+  const status = options.onStatus ?? (() => {});
+  let W = Math.max(1, canvas.clientWidth), H = Math.max(1, canvas.clientHeight);
+
+  // ── Renderer, scene, camera ──────────────────────────────────────────────────
+  const renderer = await makeRenderer(canvas, options.webgl);
+  const webgpu = renderer.backend.isWebGPUBackend === true;
+  renderer.setPixelRatio(dprNow());
+  renderer.setSize(W, H, false);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  const scene = new THREE.Scene();
+  const depthScene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(0.6, W / H, 1, 2000);
+  camera.up.set(0, 0, 1);
+
+  // ── The pack ─────────────────────────────────────────────────────────────────
+  status('Building the map…');
+  const S = pack.scene, T = S.transform, GRID = S.grid, OUTSIDE = S.outside;
+  const cutField = pack.arrays.cut, groundField = pack.arrays.ground;
+  let lowestFloor = Infinity;
+  const walked = [];
+  for (let i = 0; i < cutField.length; i++) {
+    if (cutField[i] >= OUTSIDE * 0.5) continue;
+    const g = groundField[i];
+    if (!Number.isFinite(g)) continue;
+    if (g < lowestFloor) lowestFloor = g;
+    if (i % 7 === 0) walked.push(g);
+  }
+  walked.sort((a, b) => a - b);
+  /** Where the canvas is laid: the middle of the walked floors (Ascent 3.1 m; they run from -0.8 to 6.4). */
+  const floorZ = walked.length ? walked[walked.length >> 1] : S.lowestCut;
+  const UNDER = lowestFloor - 4;
+  const worldWidth = 1 / (100 * T.xMultiplier);
+  const centre = new THREE.Vector3((0.5 - T.xScalarToAdd) / (100 * T.xMultiplier), (0.5 - T.yScalarToAdd) / (100 * T.yMultiplier), S.lowestCut);
+
+  // The mesh: one array per attribute, straight from the pack.
+  const pos = pack.arrays.position;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute('aUV', new THREE.BufferAttribute(pack.arrays.uv, 2));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(pack.arrays.color1, 4, true));
+  geometry.setAttribute('aColor2', new THREE.BufferAttribute(pack.arrays.color2, 4, true));
+  geometry.setAttribute('aNormal', new THREE.BufferAttribute(pack.arrays.normal, 4, true));
+  geometry.setAttribute('aLayers', new THREE.BufferAttribute(Float32Array.from(pack.arrays.layers), 2));
+  geometry.setIndex(new THREE.BufferAttribute(pack.arrays.index, 1));
+
+  // Textures.
+  const picture = img => {
+    const t = new THREE.Texture(img);
+    t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+    return t;
+  };
+  // The game's own picture of the level, lit (lit.webp) and unlit (albedo.webp): their ratio is the
+  // game's baked light, which the views without the board look show, as the proof does.
+  const bakeTex = picture(pack.images.lit), plainTex = picture(pack.images.albedo);
+  const layerSheet = (img, { tile, columns, count }) => {
+    const sheet = document.createElement('canvas');
+    sheet.width = img.width; sheet.height = img.height;
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const data = new Uint8Array(tile * tile * 4 * Math.max(count, 1));
+    for (let i = 0; i < count; i++) data.set(ctx.getImageData((i % columns) * tile, Math.floor(i / columns) * tile, tile, tile).data, i * tile * tile * 4);
+    const t = new THREE.DataArrayTexture(data, tile, tile, Math.max(count, 1));
+    t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 8; t.needsUpdate = true;
+    return t;
+  };
+  const bigTex = layerSheet(pack.images.big, S.big), smallTex = layerSheet(pack.images.small, S.small);
+  const cutTex = new THREE.DataTexture(cutField, GRID, GRID, THREE.RedFormat, THREE.FloatType);
+  cutTex.minFilter = cutTex.magFilter = THREE.NearestFilter; cutTex.needsUpdate = true;
+  const solidTex = new THREE.Data3DTexture(pack.arrays.solid, GRID, GRID, S.solid.layers);
+  solidTex.format = THREE.RedFormat; solidTex.type = THREE.UnsignedByteType;
+  solidTex.minFilter = solidTex.magFilter = THREE.LinearFilter; solidTex.wrapS = solidTex.wrapT = solidTex.wrapR = THREE.ClampToEdgeWrapping; solidTex.needsUpdate = true;
+
+  // ── The panel's switches, with the page's defaults ──────────────────────────
+  const gameSun = new THREE.Vector3(...S.sun).normalize();
+  const sunDay = { az: Math.atan2(gameSun.y, gameSun.x), hour: gameHourOf(S.sun) };
+  const settings = {
+    board: true, skylight: true, sunTime: sunDay.hour, sunStrength: 1, slice: 0, town: false, water: true,
+    ao: true, aoAmount: 1, gi: true, giAmount: 1, blur: 'dof', blurAmount: 1,
+    ...options.settings,
+  };
+
+  // ── The day (proof.html's daylight(), unchanged) ────────────────────────────
+  const skyLook = {
+    sun: [1.0, 0.76, 0.52], sunGain: 4.5, sky: 5.5, exposure: 0.45, bounce: 0.5,
+    zenith: hexLinear('6f9fd6'), horizon: hexLinear('d6dcec'), ground: hexLinear('ebe1e2'), paper: [0.91, 0.867, 0.867],
+  };
+  function daylight() {
+    const h = settings.sunTime, strength = settings.sunStrength;
+    const up = SUN_TOP * Math.sin(Math.PI * (h - 6) / 14), e = up / DEG;
+    const az = sunDay.az + (h - sunDay.hour) * 15 * DEG;
+    const dir = [Math.cos(up) * Math.cos(az), Math.cos(up) * Math.sin(az), Math.sin(up)];
+    const gameUp = Math.asin(gameSun.z) / DEG;
+    const colour = e < gameUp ? mixv([1.0, 0.40, 0.14], skyLook.sun, smoothJ(2, gameUp, e)) : mixv(skyLook.sun, [1.0, 0.86, 0.70], smoothJ(gameUp, 62, e));
+    const gain = skyLook.sunGain * strength * smoothJ(0, 9, e);
+    const skyGain = skyLook.sky * (0.35 + 0.65 * smoothJ(0, 32, e));
+    const dusk = 1 - smoothJ(4, 26, e), warm = hexLinear('f2a37a');
+    return {
+      dir, e,
+      sunColour: colour.map(v => v * gain / Math.PI),
+      zenith: skyLook.zenith.map(v => v * skyGain * (1 - 0.25 * dusk)),
+      horizon: mixv(skyLook.horizon, warm, 0.65 * dusk).map(v => v * skyGain),
+      ground: mixv(skyLook.ground, warm, 0.35 * dusk).map(v => v * skyGain),
+      water: mixv([0.78, 0.60, 0.50], [1, 1, 1], smoothJ(2, 30, e)).map(v => v * (0.82 + 0.18 * Math.min(strength, 1.2))),
+    };
+  }
+  const SKY_DIRS = [[0, 0, 1]].concat([0, 1, 2, 3, 4, 5].map(i => { const a = i * Math.PI / 3 + 0.3, e = 40 * DEG; return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)]; }));
+  const SKY_NORM = SKY_DIRS.reduce((s, d) => s + Math.max(d[2], 0), 0);
+
+  // ── Uniforms ─────────────────────────────────────────────────────────────────
+  const v3 = a => new THREE.Vector3(...a);
+  const U = {
+    transform: uniform(new THREE.Vector4(T.xMultiplier, T.yMultiplier, T.xScalarToAdd, T.yScalarToAdd)),
+    under: uniform(UNDER), raise: uniform(0), roofsOnly: uniform(0), all: uniform(0), town: uniform(0), flip: uniform(0),
+    sun: uniform(v3(S.sun)), sunColour: uniform(new THREE.Vector3()), zenith: uniform(new THREE.Vector3()), horizon: uniform(new THREE.Vector3()), ground: uniform(new THREE.Vector3()),
+    exposure: uniform(2 ** skyLook.exposure), bounce: uniform(skyLook.bounce),
+    forward: uniform(new THREE.Vector3(0, 0, -1)), eye: uniform(new THREE.Vector3(0, 0, 1000)), haze: uniform(new THREE.Vector3(1e9, 1, 0)),
+    air: uniform(v3(untoneJ(skyLook.paper))), water: uniform(new THREE.Vector3(1, 1, 1)),
+    // The view, as the proof's draw(): how far the picture is tilted off the flat map, how much of the
+    // board look and of the sky light it has, how much the town around is pushed back.
+    tilt: uniform(1), board: uniform(1), sky: uniform(1), townDim: uniform(0),
+    // The game's own light has its own air (display values): dark blue round the flat map, the board's
+    // blue-grey once tilted, and the colour the underside fades into.
+    hazeG: uniform(new THREE.Vector3(1e9, 1, 0)), airG: uniform(new THREE.Vector3(0.043, 0.055, 0.078)), floorG: uniform(new THREE.Vector3(0.043, 0.055, 0.078)),
+    sunVP: uniform(new THREE.Matrix4()), skyVP: SKY_DIRS.map(() => uniform(new THREE.Matrix4())),
+  };
+  const blendVectors = Array.from({ length: 128 }, (_, i) => new THREE.Vector4(...(S.blends?.[i] || [1, 2, 0, 1])));
+  const blends = uniformArray(blendVectors, 'vec4');
+
+  // ── Depth maps: the sun's (4096) and the sky's seven (1024), as the proof ───
+  const depthOf = z => (webgpu ? z : z.mul(0.5).add(0.5));
+  const targets = [];
+  function depthTarget(size) {
+    const rt = new THREE.RenderTarget(size, size);
+    rt.depthTexture = new THREE.DepthTexture(size, size);
+    rt.depthTexture.compareFunction = THREE.LessEqualCompare;
+    rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.LinearFilter;
+    targets.push(rt);
+    return rt;
+  }
+  function alongCamera(dir) {
+    const d = new THREE.Vector3(...dir).normalize(), half = worldWidth * 0.78;
+    const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0, 700);
+    cam.position.copy(centre).addScaledVector(d, 300);
+    cam.up.set(...(Math.abs(d.z) > 0.95 ? [0, 1, 0] : [0, 0, 1]));
+    cam.lookAt(centre);
+    cam.coordinateSystem = renderer.coordinateSystem; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    return cam;
+  }
+  const vpOf = cam => new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  const sunMap = { rt: depthTarget(4096), cam: null };
+  const skyMaps = SKY_DIRS.map(dir => ({ rt: depthTarget(1024), cam: alongCamera(dir) }));
+  SKY_DIRS.forEach((_, i) => U.skyVP[i].value.copy(vpOf(skyMaps[i].cam)));
+  /** How much of a depth map's view sees this point: a few hardware-filtered taps round it. */
+  function seenFrom(map, vp, p, taps, spread, bias) {
+    const s = vp.mul(vec4(p, 1));
+    const c = s.xyz.div(s.w);
+    const uv = vec2(c.x.mul(0.5).add(0.5), c.y.mul(0.5).add(0.5).oneMinus());
+    const z = depthOf(c.z).sub(bias);
+    let seen = float(0);
+    for (const [i, j] of taps) seen = seen.add(texture(map.rt.depthTexture, uv.add(vec2(i, j).mul(spread))).compare(z));
+    const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1)).and(z.greaterThan(0)).and(z.lessThan(1));
+    return select(inside, seen.div(taps.length), float(1));
+  }
+  const NINE = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => [i, j]));
+  const FOUR = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+  // ── Ambient occlusion: three's GTAO on a depth pre-pass, denoised ───────────
+  // The pre-pass draws exactly what the board shows (the sliced map, its caps and lids, the water) with
+  // depth-only materials, without multisampling. GTAO rebuilds the normals from that depth: the stored
+  // normals can't be trusted on a level modelled inside out. The result only darkens the sky and the bounce
+  // light in the map shader; the sun keeps its own shadow map. The same depth drives the depth of field.
+  const aoScene = new THREE.Scene();
+  const prePass = pass(aoScene, camera);
+  // Beside its depth the pre-pass keeps the face each pixel shows, in view space and turned towards the eye
+  // (the normals SSGI and its denoiser read), and, while the GI is on, each surface's own colour (albedo).
+  prePass.setMRT(mrt({ output, normal: Fn(() => {
+    const n = normalize(cross(dFdx(positionView), dFdy(positionView)));
+    return vec4(select(dot(n, positionView).greaterThan(0), n.negate(), n), 1);
+  })() }));
+  const preDepth = prePass.getTextureNode('depth');
+  const preNormal = prePass.getTextureNode('normal');
+  const preAlbedo = prePass.getTextureNode('output');
+  const aoPass = ao(preDepth, null, camera);
+  aoPass.radius.value = 3.5;        // metres
+  aoPass.thickness.value = 6;       // metres
+  aoPass.samples.value = 16;
+  aoPass.scale.value = 1.5;         // an exponent: above 1 deepens the corners
+  // How much of the AO reaches what the sun lights: the contact shadow its 4096 map is too coarse to cast.
+  const aoOnSun = uniform(0.4);
+  const aoTex = convertToTexture(denoise(aoPass.getTextureNode(), preDepth, null, camera));
+  const aoAmount = uniform(1);
+  const occlusion = () => clamp(mix(float(1), aoTex.sample(screenUV).r, aoAmount), 0, 1);
+
+  // ── The map's material: MAP_FS of the proof, sky-light path, in TSL ─────────
+  const CUT = [0.455, 0.435, 0.405];
+  const BIG = S.big.count;
+  /**
+   * The map's shader, in one of five kinds, each only as much as its view needs:
+   * - 'depth': nothing but the cut, for the shadow maps and the pre-pass
+   * - 'pre': the cut and the surface's own colour, for the pre-pass while the GI is on
+   * - 'flat': straight down, where every surface shows the minimap picture (no textures, no light)
+   * - 'game': the game's own light (no board look, or the board look without the sky light)
+   * - 'sky': the sky light over it, with its sun and sky shadow maps
+   * - 'ao': the same with the ambient occlusion
+   */
+  function mapColour(mode) {
+    const depthOnly = mode === 'depth', withAO = mode === 'ao';
+    return Fn(() => {
+      const p = positionWorld;
+      const uv = vec2(p.x.mul(100).mul(U.transform.x).add(U.transform.z), p.y.mul(100).mul(U.transform.y).add(U.transform.w));
+      Discard(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)).or(p.z.lessThan(U.under)));
+      // The cut is level: one height per cell of its grid.
+      const cell = ivec2(clamp(floor(vec2(uv.x, uv.y.oneMinus()).mul(GRID)), 0, GRID - 1));
+      const raw = textureLoad(cutTex, cell).r;
+      const playable = raw.lessThan(OUTSIDE * 0.5);
+      const height = select(playable, raw, raw.sub(OUTSIDE));
+      const whole = select(playable, U.roofsOnly.greaterThan(0.5), U.town.greaterThan(0.5));
+      const aNormal = attribute('aNormal', 'vec4');
+      const roof = aNormal.w.greaterThan(0.5);
+      const raise = select(playable, U.raise, float(0));
+      const goneWhole = playable.and(roof).and(p.z.greaterThan(height)).and(U.all.lessThan(0.5));
+      const goneCut = p.z.greaterThan(height.add(raise)).or(playable.and(roof).and(p.z.greaterThan(height)));
+      Discard(select(whole, goneWhole, goneCut));
+      // Each surface's own textures: one or two layers of the arrays.
+      const vUV = attribute('aUV', 'vec2');
+      const dx = dFdx(vUV), dy = dFdy(vUV);
+      const layers = attribute('aLayers', 'vec2');
+      const layerAt = L => {
+        const big = texture(bigTex, vUV).depth(int(min(L, BIG - 1))).grad(dx, dy);
+        const small = texture(smallTex, vUV).depth(int(max(L.sub(BIG), 0))).grad(dx, dy);
+        return select(L.lessThan(BIG), big, small);
+      };
+      const first = layerAt(round(layers.x)).toVar(), second = layerAt(round(layers.y)).toVar();
+      const c1 = attribute('aColor', 'vec4'), c2 = attribute('aColor2', 'vec4');
+      const kind = floor(c2.a.mul(255).add(0.5));
+      const cutout = kind.greaterThan(254.5);
+      Discard(cutout.and(first.a.lessThan(0.33)));
+      if (depthOnly) return vec4(1);
+      if (mode === 'flat') return vec4(untone(texture(bakeTex, uv).rgb), 1);
+      // Two layers: the paint says where the second shows, the height map brings it up brick by brick.
+      const blend = blends.element(int(clamp(kind, 0, 127)));
+      const relief0 = select(blend.y.lessThan(0.5), first.a.mul(2).sub(1), select(blend.y.lessThan(1.5), second.a.mul(2).sub(1), float(0.5)));
+      const relief = select(blend.z.greaterThan(0.5), relief0.oneMinus(), relief0);
+      const blended = clamp(c1.a.mul(blend.w).mul(blend.x.add(1)).sub(relief.oneMinus()).div(max(blend.x, 0.0001)), 0, 1);
+      const amount = select(kind.lessThan(127.5), blended, c1.a);
+      const own = mix(first.rgb.mul(c1.rgb), second.rgb.mul(c2.rgb), amount);
+      // Facing. The level is modelled inside out: the side the mesh was not made to be seen from is its
+      // front face, the proof's `back`.
+      const face = normalize(cross(dFdx(p), dFdy(p)));
+      const m = select(dot(face, p.sub(U.eye)).greaterThan(0), face.negate(), face).toVar();   // towards the eye
+      const back = select(U.flip.greaterThan(0.5), frontFacing.not(), frontFacing);
+      const n0 = normalize(aNormal.xyz);
+      const n = select(back, n0.negate(), n0);
+      const up = smoothstep(0.45, 0.8, n.z);
+      const key = max(dot(n, U.sun), 0);
+      const away = p.sub(U.eye).length();
+      const lip = select(whole, float(0), up.oneMinus().mul(smoothstep(0, 0.28, height.add(raise).sub(p.z)).oneMinus()));
+      const lipShade = float(1).sub(lip.mul(0.40).mul(U.board).mul(select(playable, float(1), float(0.6))));
+      const opened = playable.and(whole.not()).and(p.z.lessThan(height.add(U.raise).add(0.05)));
+      const showsCut = back.and(opened).and(cutout.not().or(first.a.greaterThan(0.99)));
+      // For the GI: the surface's own colour, less where the sky light below will fade it into the air or
+      // the paper, and none on the cut stone.
+      if (mode === 'pre') {
+        const keep = clamp(away.sub(U.haze.x).div(U.haze.y), 0, 1).mul(U.haze.z).oneMinus()
+          .mul(smoothstep(0, 2.5, p.z.sub(U.under))).mul(lipShade);
+        return vec4(select(showsCut, vec3(0), sRGBTransferEOTF(clamp(own, 0, 1)).mul(keep)), 1);
+      }
+      // ── The game's own light (the proof's path without the sky light), in display values ──
+      const base = texture(bakeTex, uv).rgb;
+      const lightAt = blur => clamp(texture(bakeTex, uv).level(blur).rgb.div(max(texture(plainTex, uv).level(blur).rgb, vec3(0.06))), 0, 2.6);
+      const side = key.mul(0.45).add(0.78).mul(mix(vec3(1), mix(vec3(0.90, 0.95, 1.10), vec3(1.10, 1.02, 0.88), key), U.board));
+      const foot = clamp(height.sub(p.z).div(3), 0, 1).mul(up.oneMinus());
+      const game = own.mul(mix(lightAt(5.5).mul(side).mul(mix(float(1), float(0.85), foot)), lightAt(1.5), up)).mul(lipShade).toVar();
+      // The town around is the setting, not the board: it loses light and some of its colour.
+      const dimmed = mix(game, vec3(dot(game, vec3(0.299, 0.587, 0.114))), U.townDim.mul(0.32)).mul(U.townDim.mul(0.36).oneMinus());
+      game.assign(select(playable, game, dimmed));
+      game.assign(select(showsCut, mix(vec3(0.17, 0.19, 0.235), vec3(...CUT).mul(0.70), U.board).mul(key.mul(0.4).add(0.62)), game));
+      game.assign(mix(game, U.airG, clamp(away.sub(U.hazeG.x).div(U.hazeG.y), 0, 1).mul(U.hazeG.z)));
+      game.assign(mix(U.floorG, game, smoothstep(0, 2.5, p.z.sub(U.under))));
+      if (mode === 'game') return vec4(mix(untone(base), untone(game), U.tilt), 1);
+      // Sky light: a warm sun with its own shadow map, a blue sky seen from seven directions, bounce.
+      const albedo = sRGBTransferEOTF(clamp(own, 0, 1));
+      const sunVis = seenFrom(sunMap, U.sunVP, p.add(m.mul(0.06)).add(U.sun.mul(0.04)), NINE, 1.5 / 4096, 0.0004);
+      let sky = vec3(0);
+      SKY_DIRS.forEach((d, i) => {
+        const dir = vec3(...d);
+        const w = max(dot(m, dir), 0);
+        const seen = seenFrom(skyMaps[i], U.skyVP[i], p.add(m.mul(0.15)).add(dir.mul(0.1)), FOUR, 1.5 / 1024, 0.0015);
+        sky = sky.add(mix(U.horizon, U.zenith, float(smoothJ(0, 1, d[2]))).mul(w).mul(seen));
+      });
+      // Ambient occlusion takes from the sky and the bounce in full, and a part of the sun (aoOnSun).
+      const occl = withAO ? occlusion().toVar() : float(1);
+      const ambient = sky.div(SKY_NORM).add(U.ground.mul(U.bounce).mul(float(0.55).sub(m.z.mul(0.45))));
+      const sunOccl = withAO ? mix(float(1), occl, aoOnSun) : float(1);
+      const light = U.sunColour.mul(max(dot(m, U.sun), 0)).mul(sunVis).mul(sunOccl).add(ambient.mul(occl));
+      const colour = albedo.mul(light).mul(U.exposure).toVar();
+      // The wall's own thickness: a shadow line just under the cut.
+      colour.mulAssign(lipShade);
+      // The back of a wall where the slice opens it: the cut stone.
+      const stone = untone(vec3(...CUT).mul(0.70).mul(key.mul(0.4).add(0.62)));
+      colour.assign(select(showsCut, stone, colour));
+      // The far side of the board sinks a little into the air; the underside fades into the paper.
+      colour.assign(mix(colour, U.air, clamp(away.sub(U.haze.x).div(U.haze.y), 0, 1).mul(U.haze.z)));
+      colour.assign(mix(U.air, colour, smoothstep(0, 2.5, p.z.sub(U.under))));
+      // As the proof: the sky light over the game's light, and straight down the page is the minimap itself.
+      const lit = mix(untone(game), colour, U.sky);
+      return vec4(mix(untone(base), lit, U.tilt), 1);
+    })();
+  }
+  // One material per kind, built the first time it is needed and kept: the frame swaps them as the view
+  // changes, so a view never pays for what it doesn't show.
+  const mapMaterials = {};
+  function mapMaterialFor(mode) {
+    if (!mapMaterials[mode]) {
+      const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+      m.colorNode = mapColour(mode);
+      mapMaterials[mode] = m;
+    }
+    return mapMaterials[mode];
+  }
+  const depthMaterial = mapMaterialFor('depth');
+  const mapMesh = new THREE.Mesh(geometry, mapMaterialFor(settings.ao ? 'ao' : 'sky')); mapMesh.frustumCulled = false;
+  const depthMesh = new THREE.Mesh(geometry, depthMaterial); depthMesh.frustumCulled = false;
+  scene.add(mapMesh); depthScene.add(depthMesh);
+
+  // ── Caps and lids (FLAT_FS): a level sheet per height the cut can have ──────
+  const capStop = uniform(0);
+  const flatMaterials = [];
+  function flatMaterial(band, lids, depthOnly = false, withAO = false) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    m.colorNode = flatColour(band, lids, depthOnly, withAO);
+    flatMaterials.push(m);
+    return m;
+  }
+  function flatColour(band, lids, depthOnly, withAO) {
+    return Fn(() => {
+      const p = positionWorld;
+      const uv = vec2(p.x.mul(100).mul(U.transform.x).add(U.transform.z), p.y.mul(100).mul(U.transform.y).add(U.transform.w));
+      Discard(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)));
+      const raw = textureLoad(cutTex, ivec2(clamp(floor(vec2(uv.x, uv.y.oneMinus()).mul(GRID)), 0, GRID - 1))).r;
+      const playable = raw.lessThan(OUTSIDE * 0.5);
+      const height = select(playable, raw, raw.sub(OUTSIDE));
+      Discard(abs(height.sub(band)).greaterThan(0.01).or(lids ? playable : playable.not()));
+      const layer = lids ? float(S.solid.lids) : capStop;
+      const solid = texture3D(solidTex, vec3(uv.x, uv.y.oneMinus(), layer.add(0.5).div(S.solid.layers))).r;
+      Discard(solid.lessThan(0.42));
+      if (depthOnly) return vec4(0, 0, 0, 1);   // the pre-pass: no GI on the caps and lids
+      const base = texture(bakeTex, uv).rgb;
+      let colour, game;
+      if (lids) {
+        colour = untone(base);
+        // The roofs of the town around, pushed back with the rest of it (the game's light only).
+        game = mix(base, vec3(dot(base, vec3(0.299, 0.587, 0.114))), U.townDim.mul(0.32)).mul(U.townDim.mul(0.36).oneMinus());
+      } else {
+        // A cut wall's top: one stone, lighter where the room it stands in is lit, a darker rim on its outline.
+        const inside = smoothstep(0.42, 0.88, solid);
+        const room = clamp(luminance(texture(bakeTex, uv).level(5).rgb).mul(2.6), 0.45, 1.5);
+        const stone = vec3(...CUT).mul(mix(0.38, 1.0, inside)).mul(room.mul(0.42).add(0.70));
+        colour = untone(stone);
+        // The cap is lit by the sky like any top: occlusion darkens it along the walls that stand over it.
+        if (withAO) colour = colour.mul(mix(float(1), occlusion(), 0.8));
+        game = mix(vec3(0.17, 0.19, 0.235).mul(1.12), stone, U.board);
+      }
+      const away = p.sub(U.eye).length();
+      colour = mix(colour, U.air, clamp(away.sub(U.haze.x).div(U.haze.y), 0, 1).mul(U.haze.z));
+      game = untone(mix(game, U.airG, clamp(away.sub(U.hazeG.x).div(U.hazeG.y), 0, 1).mul(U.hazeG.z)));
+      return vec4(mix(untone(base), mix(game, colour, U.sky), U.tilt), 1);
+    })();
+  }
+  const sheet = new THREE.PlaneGeometry(worldWidth, worldWidth);
+  const lids = [], caps = [];
+  for (const band of S.bands) {
+    const lid = new THREE.Mesh(sheet, flatMaterial(band, true)); lid.position.set(centre.x, centre.y, band - 0.03); lid.frustumCulled = false;
+    const cap = new THREE.Mesh(sheet, flatMaterial(band, false, false, settings.ao)); cap.position.set(centre.x, centre.y, band - 0.03); cap.frustumCulled = false; cap.userData.band = band;
+    cap.userData.materials = { [settings.ao]: cap.material };
+    lids.push(lid); caps.push(cap); scene.add(lid, cap);
+  }
+  // The pre-pass for the AO and the depth of field: the same pieces with depth-only materials.
+  const aoMap = new THREE.Mesh(geometry, depthMaterial); aoMap.frustumCulled = false;
+  const preMaterial = mapMaterialFor('pre');
+  aoScene.add(aoMap);
+  const aoSheets = [...lids, ...caps].map(piece => {
+    const twin = new THREE.Mesh(sheet, flatMaterial(piece.userData.band ?? piece.position.z + 0.03, lids.includes(piece), true));
+    twin.frustumCulled = false; twin.userData.of = piece; aoScene.add(twin);
+    return twin;
+  });
+  const view = { tilt: 1, board: 1, sky: 1, eyeDistance: 1 };
+  /**
+   * Which shading the view needs (the frame asks every time):
+   * - straight down the page is the minimap: 'flat'
+   * - no sky light (or no board look): the game's light, 'game'
+   * - the sky light, with the AO when it is switched on and above 0: 'ao', else 'sky'
+   * Only 'ao' reads the AO, so in every other view its pre-pass and passes are not drawn at all.
+   */
+  function shadingFor() {
+    if (view.tilt < 0.0005) return 'flat';
+    if (view.sky <= 0.002) return 'game';
+    return settings.ao && settings.aoAmount > 0 ? 'ao' : 'sky';
+  }
+  let shading = '';
+  function useShading(mode) {
+    if (mode === shading) return;
+    shading = mode;
+    mapMesh.material = mapMaterialFor(mode);
+    const withAO = mode === 'ao';
+    for (const c of caps) c.material = c.userData.materials[withAO] ??= flatMaterial(c.userData.band, false, false, withAO);
+  }
+
+  // ── The sea (WATER_FS) ───────────────────────────────────────────────────────
+  status('Finding the shore…');
+  const SHORE_CELLS = 768, SHORE_SPAN = 1.4, SHORE_FAR = 80, WATER_Z = UNDER + 2.5;
+  const SHORE_REACH = 2, SHORE_OPEN = 20;
+  /** For each cell of the shore grid, how far (in cells) the nearest cell whose mask is `target` is. */
+  function chamfer(mask, target) {
+    const n = SHORE_CELLS, d = new Float32Array(n * n), diag = Math.SQRT2;
+    for (let i = 0; i < d.length; i++) d[i] = mask[i] === target ? 0 : 1e9;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const i = r * n + c; let v = d[i];
+      if (c > 0) v = Math.min(v, d[i - 1] + 1);
+      if (r > 0) { v = Math.min(v, d[i - n] + 1); if (c > 0) v = Math.min(v, d[i - n - 1] + diag); if (c < n - 1) v = Math.min(v, d[i - n + 1] + diag); }
+      d[i] = v;
+    }
+    for (let r = n - 1; r >= 0; r--) for (let c = n - 1; c >= 0; c--) {
+      const i = r * n + c; let v = d[i];
+      if (c < n - 1) v = Math.min(v, d[i + 1] + 1);
+      if (r < n - 1) { v = Math.min(v, d[i + n] + 1); if (c < n - 1) v = Math.min(v, d[i + n + 1] + diag); if (c > 0) v = Math.min(v, d[i + n - 1] + diag); }
+      d[i] = v;
+    }
+    return d;
+  }
+  /**
+   * Where the sea meets the land, as a distance field the water shader reads (metres, 0 on land). Of the level,
+   * only what is inside the map's square counts (the map shader drops the rest), and only:
+   * - ground: a surface standing in the water, no more than SHORE_REACH above it, where the foam draws a line
+   * - inland: anything over the cell, more than SHORE_OPEN in from the open sea; stored as -1, solid foam
+   * Elsewhere the sea goes on under what covers it (a model floating over the water shows the sea under it).
+   */
+  function buildShore() {
+    const n = SHORE_CELLS, side = worldWidth * SHORE_SPAN, cell = side / n, x0 = centre.x - side / 2, y0 = centre.y - side / 2, z = WATER_Z;
+    const idx = geometry.index.array;
+    const inSquare = new Uint8Array(n * n), covered = new Uint8Array(n * n), ground = new Uint8Array(n * n);
+    for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+      const u = (x0 + (q + 0.5) * cell) * 100 * T.xMultiplier + T.xScalarToAdd, v = (y0 + (r + 0.5) * cell) * 100 * T.yMultiplier + T.yScalarToAdd;
+      inSquare[r * n + q] = u >= 0 && u <= 1 && v >= 0 && v <= 1 ? 1 : 0;
+    }
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+      const za = pos[a + 2], zb = pos[b + 2], zc = pos[c + 2];
+      if (Math.max(za, zb, zc) < z) continue;
+      // The surface's height over a cell: its own for a large triangle, its lowest point above the water otherwise.
+      const low = Math.max(Math.min(za, zb, zc), z);
+      const mark = (q, r, h = low) => {
+        if (q < 0 || r < 0 || q >= n || r >= n || !inSquare[r * n + q]) return;
+        covered[r * n + q] = 1;
+        if (h >= z && h <= z + SHORE_REACH) ground[r * n + q] = 1;
+      };
+      const ax = (pos[a] - x0) / cell, ay = (pos[a + 1] - y0) / cell, bx = (pos[b] - x0) / cell, by = (pos[b + 1] - y0) / cell, cx = (pos[c] - x0) / cell, cy = (pos[c + 1] - y0) / cell;
+      const c0 = Math.floor(Math.min(ax, bx, cx)), c1 = Math.floor(Math.max(ax, bx, cx)), r0 = Math.floor(Math.min(ay, by, cy)), r1 = Math.floor(Math.max(ay, by, cy));
+      if ((c1 - c0 + 1) * (r1 - r0 + 1) <= 4) { for (let r = r0; r <= r1; r++) for (let q = c0; q <= c1; q++) mark(q, r); continue; }
+      const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (Math.abs(area) < 0.5) {
+        const e = [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]].sort((p, q) => Math.hypot(q[2] - q[0], q[3] - q[1]) - Math.hypot(p[2] - p[0], p[3] - p[1]))[0];
+        const len = Math.ceil(Math.hypot(e[2] - e[0], e[3] - e[1]) * 2) + 1;
+        for (let k = 0; k <= len; k++) mark(Math.floor(e[0] + (e[2] - e[0]) * k / len), Math.floor(e[1] + (e[3] - e[1]) * k / len));
+        continue;
+      }
+      for (let r = r0; r <= r1; r++) for (let q = c0; q <= c1; q++) {
+        const px = q + 0.5, py = r + 0.5;
+        const w0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax), w1 = (cx - bx) * (py - by) - (cy - by) * (px - bx), w2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+        if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) mark(q, r, (w1 * za + w2 * zb + w0 * zc) / area);
+      }
+    }
+    const open = chamfer(covered, 0), land = new Uint8Array(n * n), inland = new Uint8Array(n * n);
+    for (let i = 0; i < land.length; i++) {
+      inland[i] = covered[i] && open[i] * cell > SHORE_OPEN ? 1 : 0;
+      land[i] = ground[i] || inland[i] ? 1 : 0;
+    }
+    const d = chamfer(land, 1);
+    const half = new Uint16Array(n * n);
+    for (let i = 0; i < d.length; i++) half[i] = THREE.DataUtils.toHalfFloat(inland[i] ? -1 : Math.min(d[i] * cell, SHORE_FAR));
+    const t = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return { t, x0, y0, side };
+  }
+  const shore = buildShore();
+  const waterMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  {
+    const hash = q => fract(sin(dot(q, vec2(127.1, 311.7))).mul(43758.5453));
+    const noise = q => {
+      const i = floor(q), f0 = fract(q), f = f0.mul(f0).mul(f0.mul(-2).add(3));
+      return mix(mix(hash(i), hash(i.add(vec2(1, 0))), f.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), f.x), f.y);
+    };
+    const shoreAt = q => {
+      const t = q.sub(vec2(shore.x0, shore.y0)).div(shore.side);
+      const inside = t.x.greaterThan(0).and(t.x.lessThan(1)).and(t.y.greaterThan(0)).and(t.y.lessThan(1));
+      return select(inside, texture(shore.t, t).r, float(SHORE_FAR));
+    };
+    const water = Fn(() => {
+      const p = positionWorld.xy;
+      const wob = vec2(noise(p.mul(0.35).add(time.mul(0.12))), noise(vec2(p.y, p.x).mul(0.35).sub(time.mul(0.10)))).mul(2).sub(1);
+      const d = shoreAt(p.add(wob.mul(0.7)));
+      let c = mix(vec3(0.55, 0.88, 0.84), vec3(0.29, 0.68, 0.82), smoothstep(0, 7, d));
+      c = mix(c, vec3(0.19, 0.44, 0.70), smoothstep(7, 45, d));
+      c = c.mul(noise(p.mul(0.08).add(vec2(time.mul(0.03), time.mul(0.02)))).mul(0.10).add(0.94));
+      const band = fract(d.div(3.4).sub(time.mul(0.22)));
+      const ring = smoothstep(0, 0.06, band).mul(smoothstep(0.10, 0.20, band).oneMinus())
+        .mul(smoothstep(3, 16, d).oneMinus()).mul(smoothstep(0.35, 0.55, noise(p.mul(0.22).add(time.mul(0.04)))));
+      // Foam: a line round the ground (the sea under it stays sea where it shows), solid on the inland cells (d < 0).
+      const foam = max(smoothstep(0.3, noise(p.mul(0.9).add(time.mul(0.35))).mul(0.5).add(0.8), d).oneMinus().mul(smoothstep(0.02, 0.3, d)),
+        smoothstep(0.1, 0.6, d.negate()));
+      const glint = smoothstep(0.90, 0.96, noise(p.mul(1.6).add(vec2(time.mul(0.5), time.mul(-0.35))))).mul(smoothstep(6, 20, d));
+      c = mix(c, vec3(0.97, 0.99, 1.0), clamp(foam.mul(0.95).add(ring.mul(0.5)).add(glint.mul(0.45)), 0, 1));
+      const lit = seenFrom(sunMap, U.sunVP, vec3(p, positionWorld.z), NINE, 2 / 4096, 0.0006);
+      c = c.mul(mix(0.70, 1.0, mix(float(1), lit, U.sky))).mul(mix(vec3(1), U.water, U.sky));
+      return untone(c);
+    })();
+    waterMaterial.colorNode = water;
+    const r = positionWorld.xy.sub(vec2(centre.x, centre.y)).length().div(worldWidth * 1.15);
+    waterMaterial.opacityNode = smoothstep(0.72, 1.0, r).oneMinus().mul(U.tilt);
+  }
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(worldWidth * 2.4, worldWidth * 2.4), waterMaterial);
+  waterMesh.position.set(centre.x, centre.y, WATER_Z); waterMesh.frustumCulled = false;
+  scene.add(waterMesh);
+  const aoWater = new THREE.Mesh(waterMesh.geometry, new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }));
+  aoWater.material.colorNode = vec4(0, 0, 0, 1);   // no GI on the water: it keeps its own light
+  aoWater.position.copy(waterMesh.position); aoWater.frustumCulled = false;
+  aoScene.add(aoWater);
+
+  // What is behind the level (SKY_FS): dark round the flat map; the board's blue-grey air with a pool of
+  // light under it once tilted with the board look; the paper with the sky light on.
+  const look = { near: [0.038, 0.048, 0.068], far: [0.074, 0.086, 0.115], glow: [0.050, 0.058, 0.076] };
+  const DARK = [0.043, 0.055, 0.078];
+  const paperNear = untoneJ(skyLook.paper), paperFar = untoneJ(skyLook.paper.map(v => Math.min(1, v * 1.04)));
+  const bgPaper = uniform(1);
+  scene.backgroundNode = Fn(() => {
+    const vT = vec2(screenUV.x, screenUV.y.oneMinus());
+    const g = smoothstep(0, 0.92, vT.y);
+    const pool = smoothstep(0.05, 0.66, vT.sub(vec2(0.5, 0.44)).mul(vec2(1, 1.3)).length()).oneMinus();
+    const air = mix(vec3(...look.near), vec3(...look.far), g).add(vec3(...look.glow).mul(pool));
+    return mix(untone(mix(vec3(...DARK), air, U.board)), mix(vec3(...paperNear), vec3(...paperFar), g), bgPaper);
+  })();
+
+  // ── The finish: the blur (a depth-of-field lens, or the proof's tilt-shift band), then the frame's corners ──
+  const pipeline = new THREE.RenderPipeline(renderer);
+  pipeline.outputColorTransform = false;
+  const scenePass = pass(scene, camera, { samples: 4 });
+  const sceneTex = scenePass.getTextureNode('output');
+  const lens = { focus: 0.5, band: 0.18, reach: 22 };
+  const focus = uniform(new THREE.Vector3(lens.focus, lens.band, lens.reach * dprNow()));
+  const lensOn = uniform(1);
+  // Depth of field, three's DepthOfFieldNode, focused on the board's centre, with a dead zone around the
+  // focus so a band of the board stays sharp, as on the proof.
+  const dofFocus = uniform(1000), dofSharp = uniform(10), dofReach = uniform(30), dofBokeh = uniform(11);
+  const viewZ = perspectiveDepthToViewZ(preDepth, reference('near', 'float', camera), reference('far', 'float', camera));
+  const offFocus = viewZ.negate().sub(dofFocus);
+  const lensZ = dofFocus.add(sign(offFocus).mul(max(abs(offFocus).sub(dofSharp), 0))).negate();
+  function bandBlur(src) {
+    const vT = vec2(screenUV.x, screenUV.y.oneMinus());
+    const away = clamp(abs(vT.y.sub(focus.x)).sub(focus.y).div(max(focus.y.oneMinus(), 0.001)), 0, 1);
+    const radius = focus.z.mul(away).mul(away).mul(lensOn);
+    const stepUV = vec2(1).div(screenSize);
+    const centreColour = src.sample(screenUV).rgb;
+    let sum = centreColour;
+    for (let i = 0; i < 6; i++) {
+      const a = (i + 0.5) * 1.0471976;
+      const off = vec2(Math.cos(a), Math.sin(a)).mul(radius).mul(stepUV);
+      sum = sum.add(src.sample(screenUV.add(off)).rgb).add(src.sample(screenUV.sub(off.mul(0.52))).rgb);
+    }
+    return select(radius.greaterThan(0.3), sum.div(13), centreColour);
+  }
+  // ── Global illumination: three's SSGI (screen-space, live), on the sky light only ──
+  const giPass = ssgi(sceneTex, preDepth, preNormal, camera);
+  giPass.useTemporalFiltering = false;
+  giPass.sliceCount.value = 3;
+  giPass.stepCount.value = 8;
+  giPass.useScreenSpaceSampling.value = false;
+  giPass.radius.value = 12;         // metres
+  giPass.thickness.value = 1;       // metres
+  giPass.giIntensity.value = 30;    // three's default 10 barely shows on a sunlit board
+  giPass.resolutionScale = 1;
+  const giTex = convertToTexture(denoise(giPass.getGINode(), preDepth, preNormal, camera));
+  const giAmount = uniform(1);
+  // Added in linear light before the blur and the tone map, as much as the sky light shows.
+  const litWithGI = convertToTexture(vec4(sceneTex.sample(screenUV).rgb
+    .add(preAlbedo.sample(screenUV).rgb.mul(giTex.sample(screenUV).rgb).mul(giAmount.mul(U.sky).mul(U.tilt))), 1));
+  // Each finish and lens is built once and kept: building them again on every switch piles up passes.
+  const dofs = new Map();
+  const dofOf = src => dofs.get(src) ?? dofs.set(src, dof(src, lensZ, dofFocus, dofReach, dofBokeh)).get(src);
+  // The proof's grade on the displayed picture: colour, exposure, how far the corners fall away.
+  const grade = uniform(new THREE.Vector3(1, 1, -0.03));
+  const finishes = {};
+  function finish(mode, gi) {
+    return finishes[mode + (gi ? '+gi' : '')] ??= Fn(() => {
+      const src = gi ? litWithGI : sceneTex;
+      const colour = mode === 'band' ? bandBlur(src) : mode === 'dof' ? dofOf(src).rgb : src.sample(screenUV).rgb;
+      const toned = renderOutput(vec4(colour, 1)).rgb;
+      const graded = mix(vec3(dot(toned, vec3(0.299, 0.587, 0.114))), toned, grade.x).mul(grade.y);
+      const vT = vec2(screenUV.x, screenUV.y.oneMinus());
+      const d = vT.sub(0.5).mul(vec2(1, 0.94));
+      return vec4(clamp(graded.mul(float(1).sub(grade.z.mul(smoothstep(0.1, 0.62, dot(d, d).mul(2.2))))), 0, 1), 1);
+    })();
+  }
+  let finishMode = '';
+  function useFinish(mode, gi) {
+    const key = mode + (gi ? '+gi' : '');
+    if (key === finishMode) return;
+    finishMode = key;
+    pipeline.outputNode = finish(mode, gi); pipeline.needsUpdate = true;
+  }
+
+  // ── The camera: the proof's one perspective camera. Far away with a narrow lens it is the flat map (a
+  //    parallel view in practice); the lens widens for 3D. Where it looks and how much it sees come from
+  //    the canvas over it (`follow`); the views and boards only set its angle and lens. ──────────────
+  /** How much of the canvas's view a pose frames: the map square, turned and tilted, fits the stage. */
+  function fitFor(yaw, pitch) {
+    const A = W / H, c = Math.abs(Math.cos(yaw * DEG)), s = Math.abs(Math.sin(yaw * DEG));
+    const ew = c + s, eh = (c + s) * Math.sin(pitch * DEG);     // the square's outline on screen, in squares
+    const h0 = Math.max(1, 1 / A);                              // the canvas's view at zoom 1, in squares
+    return Math.max(eh, ew / A) * 1.03 / h0;
+  }
+  const NARROW = Math.tan(0.3 * DEG), WIDE = Math.tan(24 * DEG);
+  /** The three views (Map, Isometric, 3D) as poses; the blend goes through them. Map frames the canvas exactly. */
+  function viewAt(v) {
+    const stops = [
+      { yaw: 0, pitch: 90, tan: NARROW, fit: 1 },
+      { yaw: 45, pitch: 35.264, tan: NARROW, fit: fitFor(45, 35.264) },
+      { yaw: 38, pitch: 30, tan: WIDE, fit: fitFor(38, 30) * 0.55 },
+    ];
+    const i = Math.min(1, Math.floor(v)), t = ease(clampJ(v - i, 0, 1)), a = stops[i], b = stops[i + 1];
+    const out = {};
+    for (const key of Object.keys(a)) out[key] = lerp(a[key], b[key], t);
+    return out;
+  }
+  const boardPose = key => ({ yaw: BOARDS[key].yaw, pitch: BOARDS[key].pitch, tan: NARROW, fit: fitFor(BOARDS[key].yaw, BOARDS[key].pitch) });
+  const state = { view: 0, board: options.board ?? 'd', anim: null, turned: { yaw: 0, pitch: 0 } };
+  if (options.view !== undefined) { state.view = options.view; if (options.board === undefined) state.board = null; }
+  const poseOf = () => (state.board ? boardPose(state.board) : viewAt(state.view));
+  let pose = poseOf();
+  const follow = { x: centre.x, y: centre.y, height: worldWidth, turn: 0 };
+  const cam = { x: centre.x, y: centre.y, z: floorZ, yaw: 0, pitch: 90, lens: 0.6, frame: worldWidth };
+  /** Glide to the pose the state now asks for, from where the camera is (0.8 to 2.8 s, the shorter way round). */
+  function glide() {
+    const from = { yaw: pose.yaw + state.turned.yaw, pitch: clampJ(pose.pitch + state.turned.pitch, 8, 90), tan: pose.tan, fit: pose.fit };
+    state.turned = { yaw: 0, pitch: 0 };
+    const to = poseOf();
+    const turn = Math.abs((((to.yaw - from.yaw) % 360) + 540) % 360 - 180);
+    const span = Math.abs(to.pitch - from.pitch) / 55 + turn / 90 + Math.abs(Math.log(to.tan / from.tan)) / Math.log(WIDE / NARROW);
+    state.anim = { from, start: performance.now(), ms: 1400 * clampJ(span, 0.6, 2) };
+  }
+  function stepGlide() {
+    const a = state.anim, f = clampJ((performance.now() - a.start) / a.ms, 0, 1), e = ease(f);
+    const to = poseOf(), b = a.from;
+    pose = {
+      yaw: b.yaw + e * ((((to.yaw - b.yaw) % 360) + 540) % 360 - 180),
+      pitch: lerp(b.pitch, to.pitch, e),
+      tan: lerp(b.tan, to.tan, e),
+      fit: lerp(b.fit, to.fit, e),
+    };
+    if (f >= 1) { state.anim = null; pose = to; }
+  }
+  const toPoint = new THREE.Vector3(), onScreen = new THREE.Vector3();
+  function updateCamera() {
+    cam.yaw = pose.yaw + state.turned.yaw - follow.turn;
+    cam.pitch = clampJ(pose.pitch + state.turned.pitch, 8, 90);
+    cam.lens = 2 * Math.atan(pose.tan) / DEG;
+    cam.frame = follow.height * pose.fit;
+    cam.x = follow.x; cam.y = follow.y; cam.z = floorZ;
+    const yaw = cam.yaw * DEG, pitch = cam.pitch * DEG;
+    const heading = [Math.sin(yaw), Math.cos(yaw), 0];
+    const forward = new THREE.Vector3(Math.cos(pitch) * heading[0], Math.cos(pitch) * heading[1], -Math.sin(pitch));
+    const up = new THREE.Vector3(Math.sin(pitch) * heading[0], Math.sin(pitch) * heading[1], Math.cos(pitch));
+    const target = new THREE.Vector3(cam.x, cam.y, cam.z);
+    const distance = cam.frame / 2 / Math.tan(cam.lens * DEG / 2);
+    view.eyeDistance = distance;
+    camera.fov = cam.lens; camera.aspect = W / H;
+    camera.near = Math.max(distance - 420, distance * 0.02, 0.3); camera.far = distance + 420;
+    camera.position.copy(target).addScaledVector(forward, -distance);
+    camera.up.copy(up); camera.lookAt(target);
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    U.forward.value.copy(forward); U.eye.value.copy(camera.position);
+    // The board look belongs to the tilted picture (from straight above the page is the minimap itself),
+    // and the sky light to the board look.
+    const tilt = ease(clampJ((90 - cam.pitch) / 25, 0, 1));
+    const board = settings.board ? tilt : 0;
+    const sky = settings.skylight && board > 0.002 ? board : 0;
+    Object.assign(view, { tilt, board, sky });
+    U.tilt.value = tilt; U.board.value = board; U.sky.value = sky;
+    U.townDim.value = board ? (settings.town ? 0.45 : 1) : 0;
+    // Haze only once the lens is wide; on a board the air is measured over the board itself and only its
+    // far side sinks away. The sky light keeps a quarter of it, in the paper instead of the blue.
+    const wide = clampJ((cam.lens - 4) / 30, 0, 1);
+    const onBoard = [distance - cam.frame * 0.30, cam.frame * 0.75, Math.max(0.5 * wide, 0.34 * board)];
+    U.haze.value.set(onBoard[0], onBoard[1], onBoard[2] * 0.25);
+    U.hazeG.value.set(...(board > 0.002 ? onBoard : [distance * 1.05, distance * 1.6, 0.5 * wide]));
+    U.airG.value.set(...mixv(DARK, look.far, board));
+    bgPaper.value = settings.skylight ? board : 0;
+    const raw = settings.skylight ? board : 0;
+    grade.value.set(lerp(1, lerp(1.16, 1, raw), board), lerp(1, lerp(1.1, 1, raw), board), lerp(0, lerp(0.38, -0.03, raw), board));
+    // The lens: focus on the target; the board's depth across the screen grows as the view flattens.
+    const span = cam.frame * Math.max(1 / Math.tan(clampJ(cam.pitch, 10, 89) * DEG), 0.35);
+    dofFocus.value = distance; dofSharp.value = lens.band * span; dofReach.value = 0.8 * span;
+  }
+  /** A point of the map on the canvas (CSS pixels), or null behind the camera. */
+  function project(x, y, z) {
+    toPoint.set(x, y, z);
+    if (toPoint.clone().sub(camera.position).dot(U.forward.value) <= 0) return null;
+    onScreen.copy(toPoint).project(camera);
+    return [(onScreen.x + 1) / 2 * W, (1 - onScreen.y) / 2 * H];
+  }
+
+  // ── The slicer ───────────────────────────────────────────────────────────────
+  const slice = { raise: () => settings.slice, whole: () => settings.slice >= 9.95, all: () => settings.slice >= 10.45 };
+
+  // ── Frame ────────────────────────────────────────────────────────────────────
+  const depthKeys = { slice: '', sun: '' };
+  function updateDepthMaps(day) {
+    // The town at full height casts other shadows: it is part of what the maps were drawn for.
+    const sliceKey = [slice.whole(), slice.all(), slice.raise(), settings.town].join('|');
+    const sunKey = day.dir.map(v => v.toFixed(4)).join(',');
+    const everything = sliceKey !== depthKeys.slice;
+    if (!everything && sunKey === depthKeys.sun) return;
+    depthKeys.slice = sliceKey; depthKeys.sun = sunKey;
+    sunMap.cam = alongCamera(day.dir);
+    U.sunVP.value.copy(vpOf(sunMap.cam));
+    const render = map => { renderer.setRenderTarget(map.rt); renderer.render(depthScene, map.cam); };
+    render(sunMap);
+    if (everything) skyMaps.forEach(render);
+    renderer.setRenderTarget(null);
+  }
+  const frameListeners = new Set();
+  let frames = 0, fpsAt = performance.now(), fps = 0;
+  function frame(warmUp = null) {
+    if (state.anim) stepGlide();
+    const day = daylight();
+    U.sun.value.set(...day.dir); U.sunColour.value.set(...day.sunColour); U.zenith.value.set(...day.zenith);
+    U.horizon.value.set(...day.horizon); U.ground.value.set(...day.ground); U.water.value.set(...day.water);
+    U.raise.value = slice.whole() ? 0 : slice.raise(); U.roofsOnly.value = slice.whole() ? 1 : 0; U.all.value = slice.all() ? 1 : 0;
+    // The town at full height: nothing of it is cut, so it needs no lids over it.
+    const town = settings.town;
+    U.town.value = town ? 1 : 0;
+    for (const l of lids) l.visible = !town;
+    // The sheet that closes the slice at each band: the stop nearest the slider.
+    const lift = slice.raise();
+    const stop = S.slices.reduce((best, value, i) => (Math.abs(value - lift) < Math.abs(S.slices[best] - lift) ? i : best), 0);
+    capStop.value = stop;
+    for (const c of caps) { c.visible = !slice.whole(); c.position.z = c.userData.band + lift - 0.03; }
+    updateCamera();
+    for (const listener of frameListeners) listener();
+    waterMesh.visible = settings.water && view.tilt > 0.01;
+    for (const twin of aoSheets) { twin.visible = twin.userData.of.visible; twin.position.copy(twin.userData.of.position); }
+    aoWater.visible = waterMesh.visible;
+    aoAmount.value = settings.aoAmount;
+    // The lens belongs to the board look, as on the proof: none on the flat map or without the look.
+    const blurAmount = settings.blurAmount * view.board;
+    lensOn.value = blurAmount;
+    focus.value.z = lens.reach * renderer.getPixelRatio();
+    dofBokeh.value = lens.reach / 2 * renderer.getPixelRatio() * blurAmount;
+    // Only what this view shows is drawn: the shading it needs, the blur only where there is one to see,
+    // and the sun and sky shadow maps only for the sky light (as the proof). A warm-up frame forces one
+    // kind and one finish, with the water on, so they are compiled before the stage shows.
+    const mode = warmUp ? warmUp[0] : shadingFor();
+    useShading(mode);
+    // The GI belongs to the sky light: it only gathers what the sun and the sky lit.
+    giAmount.value = settings.giAmount;
+    const gi = warmUp ? !!warmUp[2] : settings.gi && settings.giAmount > 0 && (mode === 'sky' || mode === 'ao');
+    aoMap.material = gi ? preMaterial : depthMaterial;
+    useFinish(warmUp ? warmUp[1] : blurAmount > 0.001 ? settings.blur : 'off', gi);
+    if (warmUp) waterMesh.visible = aoWater.visible = true;
+    if (warmUp || mode === 'sky' || mode === 'ao') updateDepthMaps(day);
+    pipeline.render();
+    frames++;
+    const now = performance.now();
+    if (now - fpsAt > 1000) { fps = frames * 1000 / (now - fpsAt); frames = 0; fpsAt = now; }
+  }
+
+  // The first seven frames draw every kind of shading and every finish (with and without the GI) once,
+  // behind the loading cover, so no view stops to compile its shaders the first time it is shown.
+  // One per frame: three draws its scene pass once per animation frame.
+  status('Compiling shaders…');
+  const warmUps = options.warm === false ? [] : [['flat', 'off'], ['game', 'band'], ['sky', 'dof'], ['ao', 'dof'],
+    ['ao', 'dof', true], ['sky', 'band', true], ['ao', 'off', true]];
+  let markReady;
+  const ready = new Promise(resolve => { markReady = resolve; });
+  if (!warmUps.length) markReady();
+  let running = false, failed = null;
+  const loop = () => {
+    try {
+      frame(warmUps.shift() || null);
+      if (!warmUps.length) markReady();
+    } catch (error) {
+      renderer.setAnimationLoop(null); running = false; failed = error;
+      options.onError?.(error);
+      console.error(error);
+    }
+  };
+  const run = on => {
+    if (on === running || failed) return;
+    running = on;
+    renderer.setAnimationLoop(on ? loop : null);
+  };
+  run(true);
+
+  const stage = {
+    backend: webgpu ? 'WebGPU' : 'WebGL2',
+    gameHour: sunDay.hour,
+    floor: floorZ,
+    transform: { ...T },
+    triangles: S.triangles,
+    settings,
+    ready,
+    set(partial) { Object.assign(settings, partial); },
+    pose() {
+      return { view: state.view, board: state.board, gliding: !!state.anim, turned: state.turned.yaw !== 0 || state.turned.pitch !== 0 };
+    },
+    goTo(v) { state.board = null; state.view = clampJ(v, 0, 2); glide(); },
+    setBoard(key) { state.board = BOARDS[key] ? key : null; glide(); },
+    setBlend(v) { state.anim = null; state.board = null; state.turned = { yaw: 0, pitch: 0 }; state.view = clampJ(v, 0, 2); pose = viewAt(state.view); },
+    turn(dx, dy) {
+      if (state.board) return;
+      state.anim = null;
+      state.turned.yaw += dx * 0.3;
+      state.turned.pitch = clampJ(pose.pitch + state.turned.pitch + dy * 0.3, 8, 90) - pose.pitch;
+    },
+    follow(next) { Object.assign(follow, next); },
+    project,
+    camera: () => ({ ...cam }),
+    resize() {
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+      if (w === W && h === H) return;
+      W = w; H = h;
+      renderer.setSize(W, H, false);
+      // The fit of a pose depends on the stage's shape.
+      if (!state.anim) pose = poseOf();
+    },
+    size: () => [W, H],
+    onFrame(listener) { frameListeners.add(listener); return () => frameListeners.delete(listener); },
+    fps: () => fps,
+    pause() { run(false); },
+    resume() { run(true); },
+    dispose() {
+      run(false);
+      frameListeners.clear();
+      geometry.dispose(); sheet.dispose(); waterMesh.geometry.dispose();
+      for (const t of [bakeTex, plainTex, bigTex, smallTex, cutTex, solidTex, shore.t]) t.dispose();
+      for (const m of [...Object.values(mapMaterials), ...flatMaterials, waterMaterial, aoWater.material]) m.dispose();
+      for (const rt of targets) rt.dispose();
+      pipeline.dispose?.();
+      renderer.dispose();
+    },
+  };
+  if (import.meta.env?.DEV) window.__stage3d = { stage, renderer, scene, camera, cam, U, view, state, pipeline, aoPass, giPass, used: () => ({ shading, finish: finishMode }) };
+  return stage;
+}

@@ -708,19 +708,25 @@ function viewSize(zoom: number, width: number, height: number): { w: number; h: 
 /**
  * The zoom held to its range and, per axis, the view held on the map: centred
  * where it is wider than the map (the canvas' longer side at low zoom), else
- * kept inside it.
+ * kept inside it. `free` (the canvas over the 3D floor, docs/plays-editor-v2.md
+ * §2.36): the screen shows more of the floor than the view, so only the
+ * view's centre is held on the map, at any zoom.
  */
-export function clampCamera(camera: Camera, width: number, height: number): Camera {
+export function clampCamera(camera: Camera, width: number, height: number, free = false): Camera {
   const zoom = clampTo(camera.zoom, MIN_ZOOM, MAX_ZOOM)
   const { w, h } = viewSize(zoom, width, height)
   const axis = (at: number, span: number) =>
-    span >= VIEW_SIZE ? (VIEW_SIZE - span) / 2 : clampTo(at, 0, VIEW_SIZE - span)
+    free
+      ? clampTo(at, -span / 2, VIEW_SIZE - span / 2)
+      : span >= VIEW_SIZE
+        ? (VIEW_SIZE - span) / 2
+        : clampTo(at, 0, VIEW_SIZE - span)
   return { zoom, x: axis(camera.x, w), y: axis(camera.y, h) }
 }
 
-/** The rectangle a camera shows on a canvas `width` x `height` px, the camera clamped first. */
-export function viewBoxFor(camera: Camera, width: number, height: number): ViewRect {
-  const { zoom, x, y } = clampCamera(camera, width, height)
+/** The rectangle a camera shows on a canvas `width` x `height` px, the camera clamped first (`free` as `clampCamera`). */
+export function viewBoxFor(camera: Camera, width: number, height: number, free = false): ViewRect {
+  const { zoom, x, y } = clampCamera(camera, width, height, free)
   return { x, y, ...viewSize(zoom, width, height) }
 }
 
@@ -729,10 +735,10 @@ export function viewBoxFor(camera: Camera, width: number, height: number): ViewR
  * drawn now: by default `p` itself, so the point under the pointer stays put.
  * At the same zoom it is a pan that brings `p` back under the pointer at `at`.
  */
-export function zoomAbout(camera: Camera, p: Point, zoom: number, width: number, height: number, at: Point = p): Camera {
-  const from = clampCamera(camera, width, height)
+export function zoomAbout(camera: Camera, p: Point, zoom: number, width: number, height: number, at: Point = p, free = false): Camera {
+  const from = clampCamera(camera, width, height, free)
   const z = clampTo(zoom, MIN_ZOOM, MAX_ZOOM)
   // The view's width and height both scale by 1 / zoom: an offset on screen is `k` times as many units.
   const k = from.zoom / z
-  return clampCamera({ zoom: z, x: p[0] - (at[0] - from.x) * k, y: p[1] - (at[1] - from.y) * k }, width, height)
+  return clampCamera({ zoom: z, x: p[0] - (at[0] - from.x) * k, y: p[1] - (at[1] - from.y) * k }, width, height, free)
 }

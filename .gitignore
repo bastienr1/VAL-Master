@@ -32,3 +32,6 @@ Val-Master.pur
 # Replay Engine: replays and Python caches never go into git
 *.vrf
 __pycache__/
+
+# 3D map packs are the game's level files: kept on the device, never in git
+*.vmpack
