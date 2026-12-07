@@ -1,0 +1,131 @@
+/**
+ * Types of the 3D map stage (`mapStage.js`, docs/plays-editor-v2.md §2.36).
+ * The stage is plain JavaScript because three ships no types of its own.
+ */
+
+import type { PackScene } from './mapPackFormat'
+
+export type BoardKey = 'a' | 'b' | 'c' | 'd'
+export type BlurMode = 'dof' | 'band' | 'off'
+
+/** The 3D panel's switches, as the test page's panel had them. */
+export interface StageSettings {
+  /** Board look: a model's light and lens. */
+  board: boolean
+  /** Sky light: sun shadows and a blue sky. */
+  skylight: boolean
+  /** Time of day, 6 to 20 (hours); the game's own sun is `gameHour`. */
+  sunTime: number
+  /** 0 to 2. */
+  sunStrength: number
+  /** Walls sliced: -1.5 to 9.5 m over the cut in half metres; 10 = whole walls, roofs off; 10.5 = the whole level. */
+  slice: number
+  /** The town around at full height. */
+  town: boolean
+  /** Water around the map. */
+  water: boolean
+  ao: boolean
+  /** 0 to 1.5. */
+  aoAmount: number
+  gi: boolean
+  /** 0 to 2. */
+  giAmount: number
+  blur: BlurMode
+  /** 0 to 2. */
+  blurAmount: number
+}
+
+/** The opened pack's parts, as the stage reads them. */
+export interface StagePack {
+  scene: PackScene
+  arrays: {
+    position: Float32Array
+    uv: Float32Array
+    color1: Uint8Array
+    color2: Uint8Array
+    normal: Int8Array
+    layers: Uint16Array
+    index: Uint32Array
+    cut: Float32Array
+    ground: Float32Array
+    solid: Uint8Array
+  }
+  images: {
+    lit: HTMLImageElement
+    albedo: HTMLImageElement
+    big: HTMLImageElement
+    small: HTMLImageElement
+  }
+}
+
+export interface StageOptions {
+  /** WebGL2 even where WebGPU runs. */
+  webgl?: boolean
+  /** Opens on a board angle (default 'd'), or on a view (0 Map … 2 3D) when `view` is given alone. */
+  board?: BoardKey | null
+  view?: number
+  settings?: Partial<StageSettings>
+  /** False skips the shader warm-up (seven frames). */
+  warm?: boolean
+  onStatus?(text: string): void
+  onError?(error: unknown): void
+}
+
+/**
+ * Where the canvas over the stage looks, in the stage's metres: the centre of
+ * its view, the height it shows, and the quarter turns of its map (degrees).
+ */
+export interface StageFollow {
+  x: number
+  y: number
+  height: number
+  turn: number
+}
+
+export interface StagePose {
+  view: number
+  board: BoardKey | null
+  gliding: boolean
+  /** Turned or tilted by hand since the last view was picked. */
+  turned: boolean
+}
+
+export interface MapStage {
+  readonly backend: 'WebGPU' | 'WebGL2'
+  /** The hour whose sun is the game's own. */
+  readonly gameHour: number
+  /** The height the canvas is laid at (m): the middle of the walked floors. */
+  readonly floor: number
+  readonly transform: PackScene['transform']
+  readonly triangles: number
+  readonly settings: StageSettings
+  /** Resolves once every shader has been compiled. */
+  readonly ready: Promise<void>
+  set(partial: Partial<StageSettings>): void
+  pose(): StagePose
+  /** Glide to a view: 0 Map, 1 Isometric, 2 3D, or anything between. */
+  goTo(view: number): void
+  /** Glide to a fixed board angle; null leaves the boards for the current view. */
+  setBoard(key: BoardKey | null): void
+  /** Put the camera between the views at once (the panel's slider). */
+  setBlend(view: number): void
+  /** Turn and tilt by a drag of so many pixels (not on a board angle). */
+  turn(dx: number, dy: number): void
+  follow(next: Partial<StageFollow>): void
+  /** A point of the map (m) on the stage's canvas (CSS px), or null behind the camera. */
+  project(x: number, y: number, z: number): [number, number] | null
+  /** The stage's canvas size (CSS px), as last measured. */
+  size(): [number, number]
+  /** Measures the canvas again. */
+  resize(): void
+  /** Called every frame once the camera is placed, before the draw; returns the unsubscribe. */
+  onFrame(listener: () => void): () => void
+  fps(): number
+  pause(): void
+  resume(): void
+  dispose(): void
+}
+
+export const BOARDS: Record<BoardKey, { name: string; yaw: number; pitch: number }>
+export function gameHourOf(sun: [number, number, number]): number
+export function createMapStage(canvas: HTMLCanvasElement, pack: StagePack, options?: StageOptions): Promise<MapStage>

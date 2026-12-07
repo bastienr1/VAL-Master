@@ -458,6 +458,29 @@ test('viewBoxFor at zoom 2 in a 2:1 canvas shows the map 1000 wide and 500 tall,
   closeRect(viewBoxFor({ zoom: 4, x: 900, y: 100 }, 800, 400), { x: 500, y: 100, w: 500, h: 250 })
 })
 
+test('free (over the 3D floor) holds only the view centre on the map, at any zoom', () => {
+  // Zoom 1 in a 2:1 canvas: 2D centres it; free, it pans until its centre is on the map's edge.
+  closeRect(viewBoxFor({ zoom: 1, x: -300, y: 300 }, 1600, 800, true), { x: -300, y: 300, w: 2000, h: 1000 })
+  closeRect(viewBoxFor({ zoom: 1, x: 5000, y: -5000 }, 1600, 800, true), { x: 0, y: -500, w: 2000, h: 1000 })
+  closeRect(viewBoxFor({ zoom: 1, x: -5000, y: 5000 }, 1600, 800, true), { x: -1000, y: 500, w: 2000, h: 1000 })
+  // Zoomed in, past where 2D stops: the view may hang half off the map.
+  closeRect(viewBoxFor({ zoom: 4, x: 900, y: 100 }, 800, 400, true), { x: 750, y: 100, w: 500, h: 250 })
+  closeRect(viewBoxFor({ zoom: 4, x: -900, y: -900 }, 800, 400, true), { x: -250, y: -125, w: 500, h: 250 })
+  // The fitted camera is a free camera too: it stays as it is.
+  const fit = clampCamera({ zoom: 1, x: 0, y: 0 }, 1600, 800)
+  assert.deepEqual(clampCamera(fit, 1600, 800, true), fit)
+})
+
+test('zoomAbout free pans at zoom 1 and keeps the grabbed point under the pointer', () => {
+  const [width, height] = [1600, 800]
+  const from = clampCamera({ zoom: 1, x: 0, y: 0 }, width, height)
+  const moved = zoomAbout(from, [500, 500], 1, width, height, [300, 400], true)
+  close(moved.x, from.x + 200)
+  close(moved.y, from.y + 100)
+  // Held in 2D: nothing moves at zoom 1.
+  assert.deepEqual(zoomAbout(from, [500, 500], 1, width, height, [300, 400]), from)
+})
+
 test('clampCamera holds the zoom to its range', () => {
   assert.equal(clampCamera({ zoom: 0.4, x: 0, y: 0 }, 600, 600).zoom, 1)
   assert.equal(clampCamera({ zoom: 40, x: 0, y: 0 }, 600, 600).zoom, MAX_ZOOM)

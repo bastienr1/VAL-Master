@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Crosshair } from 'lucide-react'
 import PlayCanvas, { type PlayCanvasHandle, type PlayCanvasProps, type Tool } from '../components/PlayCanvas'
@@ -23,6 +23,8 @@ import ReplayTransport, { type ReplayClock, type ReplayView } from '../component
 import { useGameContent, useGameContentNames } from '../hooks/useGameContent'
 import { useMatchNotes } from '../hooks/useMatchNotes'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import { stage3dSupported, useHasMapPack } from '../hooks/useMapPack'
+import type { FloorLayer } from '../lib/stage3d/floorLayer'
 import { parseCanvasSizes, type CanvasSizes } from '../lib/canvasSizes'
 import { CANVAS_SKINS, canvasSkin, nextCanvasSkin, type CanvasSkinId } from '../lib/canvasSkins'
 import type { GameAgent } from '../lib/gameContent'
@@ -96,6 +98,9 @@ import type { RosterPlayer } from '../lib/replayPanels'
 import type { AgentMotion } from '../lib/replayMotion'
 import { createValueStore, type ValueStore } from '../lib/valueStore'
 
+/** The 3D map under the canvas (§2.36): three.js loads only when it is opened. */
+const MapStage3D = lazy(() => import('../components/play/MapStage3D'))
+
 /** A boolean kept per device; the fallback when storage is blocked or empty. */
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -159,6 +164,8 @@ function writeSizes(sizes: CanvasSizes) {
 }
 
 const SKIN_KEY = 'plays.canvasSkin'
+/** 2D or 3D (§2.36), per device. */
+const DIM_KEY = 'plays.dim'
 
 /** The canvas skin picked on this device, else the default. */
 function readSkin(): CanvasSkinId {
@@ -516,6 +523,13 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
     setLayoutState(next)
   }
   const [theatre, setTheatre] = useState(false)
+  // The map in 3D (§2.36), where this device has its pack; the choice is remembered per device.
+  const [dim, setDimState] = useState<'2d' | '3d'>(() => (localStorage.getItem(DIM_KEY) === '3d' ? '3d' : '2d'))
+  const chooseDim = (next: '2d' | '3d') => {
+    localStorage.setItem(DIM_KEY, next)
+    setDimState(next)
+  }
+  const [floor3d, setFloor3d] = useState<FloorLayer | null>(null)
   const study = layout === 'study' && !theatre
   const showPlaybook = !theatre && (study || playbookOpen)
   const showDrawer = !theatre && !study && drawerOpen
@@ -718,6 +732,12 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const map = mapPick || (loadId ? '' : (mapNames[0] ?? ''))
   const gameMap = map ? registry?.maps.byName.get(map.trim().toLowerCase()) : undefined
   const mapDrawable = Boolean(gameMap?.transform && gameMap.callouts.length > 0)
+  const pack3d = useHasMapPack(gameMap?.name) && stage3dSupported()
+  const show3d = dim === '3d' && pack3d && mapDrawable
+  // The stage, once opened on a map, stays mounted (paused while 2D) so switching back is instant.
+  const [stageMap, setStageMap] = useState<string | null>(null)
+  if (show3d && gameMap && stageMap !== gameMap.name) setStageMap(gameMap.name)
+  const stageMounted = Boolean(gameMap && pack3d && stageMap === gameMap.name)
   const registryAgents = useMemo(() => (registry ? [...registry.agents.byId.values()] : []), [registry])
   const agentByName = (name: string): GameAgent | undefined => registry?.agents.byName.get(name.trim().toLowerCase())
 
@@ -1905,6 +1925,11 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
           ) : gameMap && mapDrawable && step ? (
             // Out of Theatre the map starts right of the tool column, so a tool never sits on it.
             <div className={`absolute ${theatre ? 'inset-x-0 top-0 bottom-20' : 'inset-y-3 right-3 left-14'}`}>
+              {stageMounted && gameMap && (
+                <Suspense fallback={null}>
+                  <MapStage3D key={gameMap.name} map={gameMap} active={show3d} onFloor={setFloor3d} onLeave={() => chooseDim('2d')} theatre={theatre} />
+                </Suspense>
+              )}
               {/* In the replay view: the frame from its store (the edited copy once paused and
                   changed), no ghosts, no walk, read-only while the match plays. */}
               <FrameCanvas
@@ -1930,11 +1955,30 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                 skin={skinId}
                 animate={inReplay ? false : animate}
                 zoomAt="bottom"
+                floor={show3d ? floor3d : null}
                 onSelect={onCanvasSelect}
                 onChange={inReplay ? (replayPlaying ? undefined : onFrameChange) : onCanvasChange}
                 onPendingDone={() => setPending(null)}
                 onUnresolved={setUnresolved}
               />
+              {/* The 2D / 3D switch, where this device has the map in 3D; in 3D the stage's own bar has it. */}
+              {pack3d && mapDrawable && !show3d && (
+                <div className={`absolute right-2 ${theatre ? 'top-16' : 'top-2'} z-20`}>
+                  <div role="group" aria-label="2D or 3D" className="flex rounded-lg border border-bg-elevated bg-bg-secondary/90 p-0.5">
+                    <button type="button" aria-pressed className="h-7 px-2 rounded-md text-[11px] font-semibold bg-val-cyan text-bg-primary">
+                      2D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => chooseDim('3d')}
+                      title="The map in 3D, from this device"
+                      className="h-7 px-2 rounded-md text-[11px] font-semibold text-text-secondary hover:text-val-cyan transition-colors"
+                    >
+                      3D
+                    </button>
+                  </div>
+                </div>
+              )}
               {toast && (
                 <div className={`absolute ${theatre ? 'top-16' : 'top-2'} left-1/2 -translate-x-1/2 pointer-events-none`}>
                   <span

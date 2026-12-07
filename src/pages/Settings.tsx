@@ -8,6 +8,7 @@ import { backfillContentIds } from '../lib/gameContent'
 import type { BackfillResult } from '../lib/gameContent'
 import { useGameContent } from '../hooks/useGameContent'
 import HomeArtManager from '../components/HomeArtManager'
+import MapPacksManager from '../components/MapPacksManager'
 
 const REGIONS = [
   { value: 'ap', label: 'AP — Asia-Pacific' },
@@ -360,6 +361,14 @@ export default function Settings() {
         description="Every picture on Home sits in a slot. Give a slot your own image and it replaces the default; remove it and the default comes back."
       >
         <HomeArtManager />
+      </SectionCard>
+
+      <SectionCard
+        id="maps-3d"
+        title="3D maps"
+        description="A map's 3D pack (.vmpack, made with pack_map.py) gives the Strategizer its 2D / 3D switch. It is the game's level, so it stays in this browser: nothing is uploaded, and each browser keeps its own."
+      >
+        <MapPacksManager />
       </SectionCard>
 
       <SectionCard title="Account">

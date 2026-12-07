@@ -33,6 +33,7 @@
 
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -45,6 +46,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Maximize2 } from 'lucide-react'
 import { useGameContent } from '../hooks/useGameContent'
 import { type GameAgent, type GameMap } from '../lib/gameContent'
@@ -121,6 +123,8 @@ import { canvasSkin, hexChannels, skinDrawColor, skinLinesMatrix, skinMapMatrix,
 import { mapGroundUrl } from '../lib/mapGround'
 import type { ControlGrid } from '../lib/mapControl'
 import type { PlaySide } from '../lib/types'
+import { LIFT_IDENTITY, LIFT_TRANSFORM, liftVars } from '../lib/stage3d/floorOverlay'
+import type { FloorLayer } from '../lib/stage3d/floorLayer'
 
 export type Tool = 'select' | 'pen' | 'arrow' | 'text' | 'eraser' | 'spike' | 'enemy' | 'pin'
 
@@ -189,6 +193,12 @@ export interface PlayCanvasProps {
    * light only what it can see (§2.35). Without it they fill their whole disc.
    */
   sight?: SightGrid | null
+  /**
+   * The canvas laid on the 3D map (§2.36): no backdrop or map art of its own,
+   * lines and areas on the tilted floor, symbols drawn flat over it at their
+   * floor spots, pointers taken through it.
+   */
+  floor?: FloorLayer | null
 }
 
 /** What the page can ask of the canvas: its `+` / `-` / `0` keys zoom about the centre. */
@@ -427,6 +437,44 @@ const COMPACT_LABEL_WIDTH_PX = 420
 const COMPACT_LABEL_SCALE = 0.85
 const EASE = 'transform 450ms cubic-bezier(.2,.8,.2,1)'
 
+// ── The 3D floor's flat layer (§2.36) ───────────────────────────────────────
+
+/**
+ * Over the 3D floor the svg is tilted with a CSS 3D transform, which draws it
+ * as a picture and stretches that: text and tiles on it go soft as the view
+ * zooms or leans. So symbols are drawn on a second svg, flat over it, each
+ * where the floor shows its point; lines and areas stay on the floor. The
+ * slots, bottom to top; a `hit` slot takes presses, the rest let them through.
+ */
+const LIFT_SLOTS = [
+  { slot: 'callouts', hit: false },
+  { slot: 'badges', hit: true },
+  { slot: 'markers', hit: true },
+  { slot: 'texts', hit: true },
+  { slot: 'ghosts', hit: false },
+  { slot: 'recall', hit: false },
+  { slot: 'kills', hit: false },
+  { slot: 'agents', hit: true },
+  { slot: 'selection', hit: false },
+  { slot: 'labels', hit: false },
+  { slot: 'editor', hit: true },
+] as const
+type LiftSlot = (typeof LIFT_SLOTS)[number]['slot']
+/** The layer's matrix until the stage's first frame: the identity. */
+const LIFT_STYLE = { touchAction: 'none', userSelect: 'none', ...Object.fromEntries(liftVars(LIFT_IDENTITY)) } as CSSProperties
+/** `EASE` for a lifted symbol: its anchor eases, so the camera's own moves are never late. */
+const LIFT_EASE = '--ax 450ms cubic-bezier(.2,.8,.2,1), --ay 450ms cubic-bezier(.2,.8,.2,1)'
+// CSS eases only a typed custom property: the anchor a lifted symbol's transform reads is a number.
+if (typeof CSS !== 'undefined' && typeof CSS.registerProperty === 'function') {
+  for (const name of ['--ax', '--ay']) {
+    try {
+      CSS.registerProperty({ name, syntax: '<number>', inherits: false, initialValue: '0' })
+    } catch {
+      // Already registered: a hot reload.
+    }
+  }
+}
+
 // ── Gestures ────────────────────────────────────────────────────────────────
 
 /** A press that moves less than this (client px) is a click. */
@@ -523,7 +571,7 @@ const clampPoint = ([x, y]: Point): Point => [clamp(x, 0, VIEW_SIZE), clamp(y, 0
 
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
 
-/** The whole map, fitted to the canvas (playScene's `clampCamera` centres it). */
+/** The whole map, fitted to the canvas (playScene's `clampCamera` centres it; over the 3D floor `placed` reads it so). */
 const HOME: Camera = { zoom: 1, x: 0, y: 0 }
 
 const centreOf = ({ x, y, w, h }: ViewRect): Point => [x + w / 2, y + h / 2]
@@ -668,6 +716,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     flyThrows = false,
     zoomAt = 'top',
     sight = null,
+    floor = null,
   },
   ref,
 ) {
@@ -734,7 +783,10 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
    * committed camera, so a pinch in progress rescales when it ends.
    */
   const k = 1 / camera.zoom
-  /** The transform that keeps a group drawn about its own origin at its screen size; none at zoom 1. */
+  /**
+   * The transform that keeps a group drawn about its own origin at its screen size; none at zoom 1.
+   * On the 3D floor (§2.36) such groups are on the flat layer, where it holds as it is.
+   */
   const sized = k === 1 ? undefined : `scale(${k})`
   const scene = useMemo(() => {
     const built = sceneForStep(step, map, side, k)
@@ -922,6 +974,40 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     transition: animated && animate && !moving && !reducedMotion ? EASE : 'none',
   })
 
+  // The 3D floor's flat layer (§2.36): its svg and slots once drawn; only while on the floor.
+  const [lifted, setLifted] = useState<{ svg: SVGSVGElement; slots: Record<LiftSlot, SVGGElement> } | null>(null)
+  const liftRef = useCallback((svg: SVGSVGElement | null) => {
+    if (!svg) {
+      setLifted(null)
+      return
+    }
+    const slots = {} as Record<LiftSlot, SVGGElement>
+    for (const g of svg.querySelectorAll<SVGGElement>('[data-slot]')) slots[g.dataset.slot as LiftSlot] = g
+    setLifted({ svg, slots })
+  }, [])
+  const flat = floor ? lifted : null
+  const floorLift = floor?.lift
+  const flatSvg = flat?.svg ?? null
+  useEffect(() => {
+    if (!floorLift) return
+    floorLift(flatSvg)
+    return () => floorLift(null)
+  }, [floorLift, flatSvg])
+
+  /** A symbol on the flat layer: its anchor, which the layer's matrix carries to its floor spot. */
+  const liftAt = (x: number, y: number, animated = false, moving = false) =>
+    ({
+      '--ax': x,
+      '--ay': y,
+      transform: LIFT_TRANSFORM,
+      transformOrigin: '0 0',
+      transition: animated && animate && !moving && !reducedMotion ? LIFT_EASE : 'none',
+    }) as CSSProperties
+  /** Where a symbol (tile, name, badge, marker, text, label) stands: on the flat layer over the 3D floor, else placed as the rest. */
+  const symbolAt = flat ? liftAt : placement
+  /** Symbols drawn on the flat layer over the 3D floor, in their slot; where they are otherwise. */
+  const lift = (slot: LiftSlot, node: ReactNode): ReactNode => (flat ? createPortal(node, flat.slots[slot]) : node)
+
   // ── Geometry → document ─────────────────────────────────────────────────
 
   /** A viewBox point as a dragged position: image units, no callout. */
@@ -931,6 +1017,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   }
 
   const toView = (clientX: number, clientY: number): Point | null => {
+    // On the 3D floor the svg wears a perspective matrix: the stage takes the pointer through it.
+    if (floor) return floor.toView(clientX, clientY)
     const ctm = svgRef.current?.getScreenCTM()
     if (!ctm) return null
     const p = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse())
@@ -939,8 +1027,27 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
 
   // ── Camera ──────────────────────────────────────────────────────────────
 
+  /**
+   * Over the 3D floor (§2.36) the screen shows more of the floor than the view box: the camera is
+   * held only by the box's centre (`free`), so it pans at any zoom and as far as the map goes.
+   */
+  const free = Boolean(floor)
+  /**
+   * A camera as the canvas reads it: `HOME` (a new map, or "Fit the map") is the whole map fitted
+   * and centred, as the 2D bounds place it, over the 3D floor too, where a zoom-1 camera may sit anywhere.
+   */
+  const placed = (c: Camera) => (c === HOME ? clampCamera(HOME, size.width, size.height) : c)
+  /** Showing the whole map as fitted: any zoom-1 camera in 2D; over the 3D floor one may be panned off it. */
+  const fitted = (() => {
+    if (camera === HOME || !free) return camera.zoom <= MIN_ZOOM
+    const fit = placed(HOME)
+    return camera.zoom <= MIN_ZOOM && Math.abs(camera.x - fit.x) < 0.5 && Math.abs(camera.y - fit.y) < 0.5
+  })()
+  /** Whether a press on the empty map pans: zoomed in, or anywhere over the 3D floor. */
+  const pans = () => cameraRef.current.zoom > MIN_ZOOM || free
+
   /** What the camera shows on the svg as it is now sized. */
-  const viewOf = (camera: Camera) => viewBoxFor(camera, size.width, size.height)
+  const viewOf = (camera: Camera) => viewBoxFor(placed(camera), size.width, size.height, free)
 
   /**
    * Shows the map through `next`, clamped to the map. The attributes are set
@@ -949,10 +1056,11 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
    * sparing a render per move.
    */
   const applyCamera = (next: Camera, commit = true) => {
-    const shown = clampCamera(next, size.width, size.height)
+    const shown = clampCamera(placed(next), size.width, size.height, free)
     cameraRef.current = shown
     const view = viewOf(shown)
     svgRef.current?.setAttribute('viewBox', viewBoxAttr(view))
+    flat?.svg.setAttribute('viewBox', viewBoxAttr(view))
     const backdrop = backdropRef.current
     if (backdrop) {
       backdrop.setAttribute('x', String(view.x))
@@ -960,12 +1068,40 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       backdrop.setAttribute('width', String(view.w))
       backdrop.setAttribute('height', String(view.h))
     }
+    floor?.onView(view, { view: scene.view, turns: scene.turns })
     if (commit) setCamera(shown)
   }
 
+  // Entering the 3D floor the camera starts from the view as 2D showed it; leaving, it is held to
+  // the 2D bounds again, so a pan there does not start out of them.
+  const wasFree = useRef(free)
+  useEffect(() => {
+    if (wasFree.current === free) return
+    wasFree.current = free
+    applyCamera(clampCamera(cameraRef.current, size.width, size.height))
+  }, [free]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The 3D stage frames what the canvas shows (§2.36): it hears of every change of the view box,
+  // and gets the svg to lay on its floor. Told the camera as it is now (`cameraRef`), not as last
+  // committed: a pan or a pinch commits only when it ends, and a playing round renders every frame,
+  // so the committed box would pull the stage back to where the gesture began, frame after frame.
+  // Keyed on the scene's viewport by value: the scene is rebuilt for every frame of a round.
+  const shownBox = viewOf(camera)
+  const floorView = floor?.onView
+  const floorSvg = floor?.svg
+  const { u: viewU, v: viewV, size: viewSize } = scene.view
+  useEffect(() => {
+    floorView?.(viewOf(cameraRef.current), { view: { u: viewU, v: viewV, size: viewSize }, turns: scene.turns })
+  }, [floorView, shownBox.x, shownBox.y, shownBox.w, shownBox.h, viewU, viewV, viewSize, scene.turns]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!floorSvg) return
+    floorSvg(svgRef.current)
+    return () => floorSvg(null)
+  }, [floorSvg])
+
   /** The camera at another zoom with the viewBox point `p` where `at` is on screen (default `p`). */
   const zoomed = (p: Point, zoom: number, at: Point = p) =>
-    zoomAbout(cameraRef.current, p, zoom, size.width, size.height, at)
+    zoomAbout(placed(cameraRef.current), p, zoom, size.width, size.height, at, free)
 
   const zoomCentre = (factor: number) => {
     const current = cameraRef.current
@@ -1157,7 +1293,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
 
   // ── Pointer ─────────────────────────────────────────────────────────────
 
-  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerDown = (e: PointerEvent<Element>) => {
     if (e.pointerType === 'touch' && touchDown(e)) return
     const middle = e.button === 1
     if ((e.button !== 0 && !middle) || pressRef.current) return
@@ -1185,7 +1321,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       // Nothing to move or draw: a press selects, and zoomed in the map pans.
       const select: ClickPress = { mode: 'click', pointerId, at, id }
       press =
-        cameraRef.current.zoom > MIN_ZOOM ? { mode: 'pan', pointerId, client, grab: at, dragging: false, click: select } : select
+        pans() ? { mode: 'pan', pointerId, client, grab: at, dragging: false, click: select } : select
     } else if (pending) {
       press = { mode: 'click', pointerId, at, id }
     } else if (tool === 'select') {
@@ -1202,8 +1338,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       }
       press = id
         ? { mode: 'move', pointerId, id, part, client, start: at, dragging: false, wasSelected: id === selectedId }
-        : cameraRef.current.zoom > MIN_ZOOM
-          ? // Zoomed in, the empty map pans; a press that does not move still clears the selection.
+        : pans()
+          ? // Zoomed in (or over the 3D floor), the empty map pans; a press that does not move still clears the selection.
             { mode: 'pan', pointerId, client, grab: at, dragging: false, click: empty }
           : empty
     } else if (tool === 'pen' || tool === 'arrow') {
@@ -1224,7 +1360,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     e.currentTarget.setPointerCapture(pointerId)
   }
 
-  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerMove = (e: PointerEvent<Element>) => {
     if (touchMove(e)) return
     const press = pressRef.current
     if (!press || press.pointerId !== e.pointerId || press.mode === 'click') return
@@ -1265,7 +1401,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     }
   }
 
-  const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerUp = (e: PointerEvent<Element>) => {
     if (touchUp(e.pointerId)) return
     const press = pressRef.current
     if (!press || press.pointerId !== e.pointerId) return
@@ -1349,7 +1485,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     applyCamera(cameraRef.current)
   }
 
-  const onPointerCancel = (e: PointerEvent<SVGSVGElement>) => {
+  const onPointerCancel = (e: PointerEvent<Element>) => {
     if (!touchUp(e.pointerId)) cancelPress()
   }
 
@@ -1373,7 +1509,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   // ── Pinch ───────────────────────────────────────────────────────────────
 
   /** A finger on the map: a second one turns whatever the first began into a pinch. True when the pinch takes it. */
-  const touchDown = (e: PointerEvent<SVGSVGElement>): boolean => {
+  const touchDown = (e: PointerEvent<Element>): boolean => {
     const touches = touchesRef.current
     touches.set(e.pointerId, [e.clientX, e.clientY])
     if (pinchRef.current) return true
@@ -1388,7 +1524,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   }
 
   /** Two fingers zoom by their spread and pan by their midpoint. True when the pinch takes the move. */
-  const touchMove = (e: PointerEvent<SVGSVGElement>): boolean => {
+  const touchMove = (e: PointerEvent<Element>): boolean => {
     const touches = touchesRef.current
     if (!touches.has(e.pointerId)) return false
     touches.set(e.pointerId, [e.clientX, e.clientY])
@@ -1649,13 +1785,16 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
    * token ring's width on screen, and the seconds stand at its centre.
    * Nothing while it flies, nor in a strat.
    */
-  const gameClockOf = (item: PlacedAbility, ink: string, flying: boolean) => {
-    const clock = flying ? null : gameClock(item)
-    if (!clock) return null
-    return (
-      <g pointerEvents="none">
-        {clock.life !== null && lifeRing(item.r * GAME_RING_REACH, clock.life, ink, k)}
-        {clock.seconds !== null && <g transform={sized}>{secondsLeft(clock.seconds, 0)}</g>}
+  const gameRingOf = (item: PlacedAbility, ink: string, flying: boolean) => {
+    const life = flying ? null : (gameClock(item)?.life ?? null)
+    return life === null ? null : <g pointerEvents="none">{lifeRing(item.r * GAME_RING_REACH, life, ink, k)}</g>
+  }
+  /** Its seconds: a symbol, so on the 3D floor they stand on the flat layer while the ring lies on the floor. */
+  const gameSecondsOf = (item: PlacedAbility, flying: boolean) => {
+    const seconds = flying ? null : (gameClock(item)?.seconds ?? null)
+    return seconds === null ? null : (
+      <g pointerEvents="none" transform={sized}>
+        {secondsLeft(seconds, 0)}
       </g>
     )
   }
@@ -1719,7 +1858,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     }
   }
 
-  const renderAbility = (item: PlacedAbility) => {
+  /** An ability: its area and ways on the floor, its badge a symbol (lifted into `slot` over the 3D floor). */
+  const renderAbility = (item: PlacedAbility, slot: LiftSlot = 'badges') => {
     const agent = agentOf(item.agent)
     const ink = inkOf(item)
     const icon = item.slot ? (agent?.abilities.find(a => a.slot === item.slot)?.icon ?? null) : null
@@ -1770,7 +1910,17 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     const lightning = isShockDart(item.agent, item.slot) && item.course && item.course.length >= 2 ? item.course : null
     // Fade's Prowler runs its way as the game draws it (§2.28): its head, tail and whiskers in place of the token and the dashed way.
     const prowl = item.family === 'scout' && isProwler(item.agent, item.slot) && item.course && item.course.length >= 2 ? item.course : null
-    const token = hasGameLook(item) ? gameClockOf(item, ink, flying) : tokenOf(item, ink, icon, flying)
+    const gameLook = hasGameLook(item)
+    const ring = gameLook ? gameRingOf(item, ink, flying) : null
+    const token = gameLook ? gameSecondsOf(item, flying) : tokenOf(item, ink, icon, flying)
+    /** The badge where it stands, holding the ability's id so a press on it finds the ability from the flat layer too. */
+    const badgeAt = (children: ReactNode) =>
+      lift(
+        slot,
+        <g data-id={item.id} style={{ ...symbolAt(badge[0], badge[1]), cursor: elementCursor }}>
+          {children}
+        </g>,
+      )
     return (
       <g
         key={item.id}
@@ -1792,7 +1942,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
             enemy={thrownByEnemy(item)}
             k={k}
             still={reducedMotion}
-            fallback={<>{wayLine}<g style={placement(badge[0], badge[1])}>{token}</g></>}
+            fallback={<>{wayLine}{badgeAt(token)}</>}
           />
         ) : lightning ? (
           <ShockFlight course={lightning} r={r} enemy={thrownByEnemy(item)} seed={shockSeed(item.id)} k={k} still={reducedMotion} screen={!lightMap} fallback={<>{wayLine}{cometDot}</>} />
@@ -1840,10 +1990,13 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
           </>
         )}
         {!lightning && cometDot}
-        <g style={placement(badge[0], badge[1])}>
-          {!area && <circle r={HIT_R * k} fill="transparent" />}
-          {!prowl && token}
-        </g>
+        {ring && <g style={placement(badge[0], badge[1])}>{ring}</g>}
+        {badgeAt(
+          <>
+            {!area && <circle r={HIT_R * k} fill="transparent" />}
+            {!prowl && token}
+          </>,
+        )}
       </g>
     )
   }
@@ -1999,7 +2152,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       <g
         key={marker.id}
         {...interactive(marker.id, marker.label ? `${name}: ${marker.label}` : name)}
-        style={{ ...placement(marker.x + dx, marker.y + dy), cursor: elementCursor }}
+        style={{ ...symbolAt(marker.x + dx, marker.y + dy), cursor: elementCursor }}
       >
         <g transform={sized}>
           {shape}
@@ -2025,7 +2178,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       <g
         key={t.id}
         {...interactive(t.id, `Text: ${value}`)}
-        style={{ ...placement(t.x + dx, t.y + dy), cursor: elementCursor }}
+        style={{ ...symbolAt(t.x + dx, t.y + dy), cursor: elementCursor }}
       >
         <g transform={sized}>
           <rect x={-w / 2} y={-TEXT_BOX_H / 2} width={w} height={TEXT_BOX_H} fill="transparent" />
@@ -2049,7 +2202,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   })
 
   const ghostTiles = ghosts.map(ghost => (
-    <g key={`ghost:${ghost.id}`} opacity={GHOST_OPACITY} style={placement(ghost.x, ghost.y)}>
+    <g key={`ghost:${ghost.id}`} opacity={GHOST_OPACITY} style={symbolAt(ghost.x, ghost.y)}>
       {tile(ghost.agent, ringOf(ghost))}
     </g>
   ))
@@ -2084,7 +2237,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     const [tx, ty] = imageToView(scene.view, kill.to.u, kill.to.v, scene.turns)
     const fresh = kill.age < KILL_FRESH_MS
     return (
-      <g key={kill.key} pointerEvents="none" style={placement(tx, ty)}>
+      <g key={kill.key} pointerEvents="none" style={symbolAt(tx, ty)}>
         <g opacity={(fresh ? DEATH_FRESH : DEATH_OLD) * kill.mark}>
           <g transform={`scale(${DEATH_TILE})`} style={{ filter: 'grayscale(1) brightness(0.8)' }}>
             {tile(kill.victim.agent, DEATH_RED)}
@@ -2318,7 +2471,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         <g
           key={agent.id}
           {...interactive(agent.id, label)}
-          style={{ ...placement(agent.x + dx, agent.y + dy, true, live?.id === agent.id), cursor: elementCursor }}
+          style={{ ...symbolAt(agent.x + dx, agent.y + dy, true, live?.id === agent.id), cursor: elementCursor }}
           opacity={agent.seen ? SEEN_OPACITY : undefined}
         >
           {killerRing(agent.id, agent.team === 'enemy' ? skin.enemy : skin.ally)}
@@ -2362,11 +2515,12 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     if (agent) {
       const [dx, dy] = offsetOf(agent.id)
       const pad = 6
-      return (
+      return lift(
+        'selection',
         <g
           key={`sel:${agent.id}`}
           pointerEvents="none"
-          style={placement(agent.x + dx, agent.y + dy, true, live?.id === agent.id)}
+          style={symbolAt(agent.x + dx, agent.y + dy, true, live?.id === agent.id)}
         >
           <rect
             x={-half - pad}
@@ -2379,7 +2533,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
             strokeWidth={3}
             transform={sized}
           />
-        </g>
+        </g>,
       )
     }
     const ability = scene.abilities.find(a => a.id === selectedId)
@@ -2450,10 +2604,11 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       const [dx, dy] = offsetOf(marker.id)
       const cy = marker.agent ? -AGENT_PIN_HEAD + 10 : marker.type === 'pin' ? -PIN_HEAD + 6 : 0
       const r = marker.agent ? AGENT_PIN_R + 24 : marker.type === 'pin' ? PIN_R + 18 : marker.type === 'spike' ? SPIKE_R + 8 : ENEMY_R + 8
-      return (
-        <g key={`sel:${marker.id}`} pointerEvents="none" style={placement(marker.x + dx, marker.y + dy)}>
+      return lift(
+        'selection',
+        <g key={`sel:${marker.id}`} pointerEvents="none" style={symbolAt(marker.x + dx, marker.y + dy)}>
           <circle cy={cy} r={r} {...dashed} transform={sized} />
-        </g>
+        </g>,
       )
     }
     const text = scene.texts.find(t => t.id === selectedId)
@@ -2462,10 +2617,11 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       const [dx, dy] = offsetOf(text.id)
       const w = textWidth(textValue(text), TEXT_SIZE) + 12
       const h = TEXT_BOX_H + 10
-      return (
-        <g key={`sel:${text.id}`} pointerEvents="none" style={placement(text.x + dx, text.y + dy)}>
+      return lift(
+        'selection',
+        <g key={`sel:${text.id}`} pointerEvents="none" style={symbolAt(text.x + dx, text.y + dy)}>
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={8} {...dashed} transform={sized} />
-        </g>
+        </g>,
       )
     }
     const pen = scene.pens.find(p => p.id === selectedId)
@@ -2536,7 +2692,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     const x = clamp(-w / 2, edge(8 - ax), edge(VIEW_SIZE - 8 - ax) - w)
     const y = gap + h > edge(VIEW_SIZE - 8 - ay) ? -gap - h : gap
     return (
-      <g key={`label:${agent.id}`} style={placement(ax, ay, true, live?.id === agent.id)}>
+      <g key={`label:${agent.id}`} style={symbolAt(ax, ay, true, live?.id === agent.id)}>
         <g transform={sized}>
           <rect x={x} y={y} width={w} height={h} rx={10} fill={skin.card} stroke={skin.cardBorder} strokeWidth={1} />
           <text x={x + 14} y={y + 26} fontFamily={FONT} fontSize={20} fontWeight={600} fill={skin.cardText} {...halo}>
@@ -2561,7 +2717,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       // Under the badge, wherever it stands.
       const [bx, by] = abilityLayout(ability).badge
       labels.push(
-        <g key={`label:${ability.id}`} style={placement(bx, by)}>
+        <g key={`label:${ability.id}`} style={symbolAt(bx, by)}>
           <g transform={sized}>
             {smallLabel(abilityName(ability, agentOf(ability.agent)), BADGE_R + BADGE_RING + 4 + utilityLabel)}
           </g>
@@ -2613,49 +2769,51 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     const id = editorText.id
     editor = (
       // At screen size about the text, like the text it edits.
-      <g transform={`translate(${editorText.x + dx} ${editorText.y + dy})${sized ? ` ${sized}` : ''}`}>
-        <foreignObject
-          x={-w / 2}
-          y={-h / 2}
-          width={w}
-          height={h}
-          // Until it is opened, the field waits unseen and lets presses through to the text, so it can be dragged.
-          style={{ pointerEvents: editing ? 'auto' : 'none', opacity: editing ? 1 : 0, overflow: 'visible' }}
-        >
-          <input
-            ref={inputRef}
-            value={value}
-            aria-label="Text"
-            tabIndex={editing ? 0 : -1}
-            onChange={e => setTextDraft({ id, value: e.target.value })}
-            onFocus={() => {
-              if (editingId !== id) startEditing(id)
-            }}
-            onBlur={commitText}
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                e.currentTarget.blur()
-              } else if (e.key === 'Escape') {
-                skipBlurRef.current = true
-                e.currentTarget.blur()
-              }
-            }}
-            style={{
-              width: '100%',
-              height: '100%',
-              boxSizing: 'border-box',
-              padding: '0 10px',
-              borderRadius: 8,
-              border: `2px solid ${skin.ally}`,
-              background: skin.card,
-              color: skinDrawColor(skin, editorText.color),
-              font: `600 ${TEXT_SIZE}px ${FONT}`,
-              textAlign: 'center',
-              outline: 'none',
-            }}
-          />
-        </foreignObject>
+      <g style={symbolAt(editorText.x + dx, editorText.y + dy)}>
+        <g transform={sized}>
+          <foreignObject
+            x={-w / 2}
+            y={-h / 2}
+            width={w}
+            height={h}
+            // Until it is opened, the field waits unseen and lets presses through to the text, so it can be dragged.
+            style={{ pointerEvents: editing ? 'auto' : 'none', opacity: editing ? 1 : 0, overflow: 'visible' }}
+          >
+            <input
+              ref={inputRef}
+              value={value}
+              aria-label="Text"
+              tabIndex={editing ? 0 : -1}
+              onChange={e => setTextDraft({ id, value: e.target.value })}
+              onFocus={() => {
+                if (editingId !== id) startEditing(id)
+              }}
+              onBlur={commitText}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                } else if (e.key === 'Escape') {
+                  skipBlurRef.current = true
+                  e.currentTarget.blur()
+                }
+              }}
+              style={{
+                width: '100%',
+                height: '100%',
+                boxSizing: 'border-box',
+                padding: '0 10px',
+                borderRadius: 8,
+                border: `2px solid ${skin.ally}`,
+                background: skin.card,
+                color: skinDrawColor(skin, editorText.color),
+                font: `600 ${TEXT_SIZE}px ${FONT}`,
+                textAlign: 'center',
+                outline: 'none',
+              }}
+            />
+          </foreignObject>
+        </g>
       </g>
     )
   }
@@ -2674,11 +2832,32 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   const zoomButton =
     'w-7 h-7 flex items-center justify-center text-text-secondary hover:text-val-cyan disabled:opacity-30 disabled:pointer-events-none transition-colors'
   /** The same, a size up: the column in the bottom corner (`zoomAt`). */
+  // Zoomed in, the select tool's empty map pans, and says so.
+  const svgCursor =
+    panCursor ?? (drawing ? 'crosshair' : dragging ? 'grabbing' : (selecting || readOnly) && (camera.zoom > MIN_ZOOM || free) ? 'grab' : 'default')
   const zoomTile =
     'w-9 h-9 flex items-center justify-center text-text-secondary hover:text-val-cyan disabled:opacity-30 disabled:pointer-events-none transition-colors'
 
   return (
-    <div ref={rootRef} className="relative h-full w-full">
+    // On the 3D floor the svg is tilted far past its box: clip it there, and with `clip`, not
+    // `hidden`, so the map's box never becomes scrollable and slides the canvas off the stage.
+    <div ref={rootRef} className="relative h-full w-full" style={floor ? { overflow: 'clip' } : undefined}>
+      {floor && (
+        // Over the 3D floor the svg takes presses only on its own box as the floor shows it, a slanted
+        // patch; the rest of the floor around it takes them here, through the same handlers.
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 select-none"
+          style={{ touchAction: 'none', cursor: svgCursor }}
+          onMouseDown={e => {
+            if (e.button === 1) e.preventDefault()
+          }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+        />
+      )}
       <svg
         ref={svgRef}
         viewBox={viewBoxAttr(visible)}
@@ -2690,10 +2869,9 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         style={{
           touchAction: 'none',
           userSelect: 'none',
-          // Zoomed in, the select tool's empty map pans, and says so.
-          cursor:
-            panCursor ??
-            (drawing ? 'crosshair' : dragging ? 'grabbing' : (selecting || readOnly) && camera.zoom > MIN_ZOOM ? 'grab' : 'default'),
+          cursor: svgCursor,
+          // Over the floor it paints above the press catcher before it, from the first frame.
+          ...(floor ? { position: 'relative' } : null),
         }}
         // A middle press would otherwise start the browser's autoscroll.
         onMouseDown={e => {
@@ -2784,10 +2962,11 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         </defs>
 
         {/* The whole view, beyond the map square too; kept in step with the viewBox during a pan. */}
-        <rect ref={backdropRef} x={visible.x} y={visible.y} width={visible.w} height={visible.h} fill={skin.back} />
+        {/* On the 3D floor the stage is the backdrop; the rect stays, clear, to take presses on the empty map. */}
+        <rect ref={backdropRef} x={visible.x} y={visible.y} width={visible.w} height={visible.h} fill={floor ? 'transparent' : skin.back} />
 
         <g clipPath={`url(#${boxClip})`}>
-          {groundUrl && skin.ground && (
+          {!floor && groundUrl && skin.ground && (
             // Baked on the map art's own world rectangle: same placement, same turn.
             <g transform={`rotate(${scene.turns * 90} ${VIEW_SIZE / 2} ${VIEW_SIZE / 2})`} pointerEvents="none">
               <image
@@ -2801,7 +2980,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
               />
             </g>
           )}
-          {map.displayIcon && (
+          {!floor && map.displayIcon && (
             // The picture turns about the centre; everything else is placed
             // already turned by the scene, so it stays upright.
             <g transform={`rotate(${scene.turns * 90} ${VIEW_SIZE / 2} ${VIEW_SIZE / 2})`} pointerEvents="none">
@@ -2818,23 +2997,25 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
             </g>
           )}
 
-          {showCallouts && (
-            <g
-              pointerEvents="none"
-              fontFamily={FONT}
-              fontSize={calloutLabel * calloutK}
-              fill={skin.callout}
-              textAnchor="middle"
-              {...halo}
-              strokeWidth={halo.strokeWidth * calloutK}
-            >
-              {scene.callouts.map((c, i) => (
-                <text key={`${c.name}:${i}`} x={c.x} y={c.y} dominantBaseline="central">
-                  {c.name}
-                </text>
-              ))}
-            </g>
-          )}
+          {showCallouts &&
+            lift(
+              'callouts',
+              <g
+                pointerEvents="none"
+                fontFamily={FONT}
+                fontSize={calloutLabel * calloutK}
+                fill={skin.callout}
+                textAnchor="middle"
+                {...halo}
+                strokeWidth={halo.strokeWidth * calloutK}
+              >
+                {scene.callouts.map((c, i) => (
+                  <text key={`${c.name}:${i}`} {...(flat ? { style: liftAt(c.x, c.y) } : { x: c.x, y: c.y })} dominantBaseline="central">
+                    {c.name}
+                  </text>
+                ))}
+              </g>,
+            )}
 
           {controlUrl && (
             // Same placement and turn as the map art, so cells line up with it.
@@ -2852,34 +3033,60 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
           )}
 
           <g>{pens}</g>
-          <g>{scene.abilities.map(renderAbility)}</g>
+          <g>{scene.abilities.map(a => renderAbility(a))}</g>
           <g>{arrows}</g>
           {motionLayer && <g pointerEvents="none">{motionLayer}</g>}
           <g>{paths}</g>
-          <g>{scene.markers.filter(m => m.type === 'spike').map(renderMarker)}</g>
-          <g>{scene.markers.filter(m => m.type !== 'spike').map(renderMarker)}</g>
-          <g>{texts}</g>
-          <g pointerEvents="none">{ghostTiles}</g>
+          {lift(
+            'markers',
+            <>
+              <g>{scene.markers.filter(m => m.type === 'spike').map(renderMarker)}</g>
+              <g>{scene.markers.filter(m => m.type !== 'spike').map(renderMarker)}</g>
+            </>,
+          )}
+          {lift('texts', <g>{texts}</g>)}
+          {lift('ghosts', <g pointerEvents="none">{ghostTiles}</g>)}
           {recall && (
             <g opacity={RECALL_OPACITY} pointerEvents="none" aria-label="Recalled strat">
-              {recall.abilities.map(renderAbility)}
+              {recall.abilities.map(a => renderAbility(a, 'recall'))}
               {arrowsOf(recall.arrows)}
               {pathsOf(recall.agents)}
-              {tilesOf(recall.agents)}
-              {/* A line-up shown on a match (§2.34): the pin where you stand. */}
-              {recall.markers.filter(m => m.id.startsWith('recall:stand:')).map(renderMarker)}
+              {lift(
+                'recall',
+                <>
+                  {tilesOf(recall.agents)}
+                  {/* A line-up shown on a match (§2.34): the pin where you stand. */}
+                  {recall.markers.filter(m => m.id.startsWith('recall:stand:')).map(renderMarker)}
+                </>,
+              )}
             </g>
           )}
-          <g>{killLayer}</g>
-          <g>{agentTiles}</g>
+          {lift('kills', <g>{killLayer}</g>)}
+          {lift('agents', <g>{agentTiles}</g>)}
           <g>{popLayer}</g>
           <g>{killFx}</g>
           <g>{selection()}</g>
-          <g pointerEvents="none">{labels}</g>
+          {lift('labels', <g pointerEvents="none">{labels}</g>)}
           <g pointerEvents="none">{draftLayer}</g>
-          {editor}
+          {lift('editor', editor)}
         </g>
       </svg>
+
+      {floor && (
+        // The 3D floor's flat layer (§2.36): the symbols, untilted, each where the floor shows its point;
+        // presses on them reach the svg's own handlers through React. Its matrix is the stage's, per frame.
+        <svg
+          ref={liftRef}
+          viewBox={viewBoxAttr(visible)}
+          preserveAspectRatio="xMidYMid meet"
+          className="pointer-events-none absolute inset-0 block h-full w-full select-none"
+          style={{ ...LIFT_STYLE, cursor: svgCursor }}
+        >
+          {LIFT_SLOTS.map(({ slot, hit }) => (
+            <g key={slot} data-slot={slot} pointerEvents={hit ? 'visiblePainted' : 'none'} opacity={slot === 'recall' ? RECALL_OPACITY : undefined} />
+          ))}
+        </svg>
+      )}
 
       {feed.length > 0 && (
         <ol aria-label="Kill feed" className="pointer-events-none absolute top-11 right-2 flex flex-col items-end gap-1">
@@ -2912,7 +3119,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
           <button
             type="button"
             onClick={() => applyCamera(HOME)}
-            disabled={camera.zoom <= MIN_ZOOM}
+            disabled={fitted}
             aria-label="Fit the map"
             title="Fit the map (0)"
             className={`${zoomTile} rounded-lg border border-bg-elevated bg-bg-secondary/90`}
@@ -2972,7 +3179,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         >
           +
         </button>
-        {camera.zoom > MIN_ZOOM && (
+        {!fitted && (
           <button type="button" onClick={() => applyCamera(HOME)} aria-label="Reset zoom" title="Reset zoom (0)" className={zoomButton}>
             <Maximize2 className="w-3.5 h-3.5" />
           </button>

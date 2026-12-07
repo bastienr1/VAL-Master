@@ -1696,6 +1696,174 @@ t = 304.9 to 307.7 s): both waves, the wall glow, the first and second reveal
 of the same enemy, with the rebuilt bundle; the old one marks nobody.
 Not checked in the signed-in app, nor with a bundle rebuilt by `ingest.py`.
 
+### 2.36 The Strategizer in 3D: map packs, the stage, the canvas on the floor
+
+Asked 2026-12-07: "Can we implement to Val Master Strategizer", after the 3D
+Ascent page (`C:\Claude-tools\map-3d\index.html`, three.js) and its proposal
+(vault `VAL-Master-Plays/2026-12-07-Plays-3D-Ascent-Proposal.md`).
+
+- **Map packs, on the device only.** A map's 3D level is one file,
+  `<map>.vmpack`, made by `VAL-Master-Replays/mapbake/pack_map.py` from the
+  3D page's export (Ascent: 102 MB, 2.86 M triangles). Format
+  (`src/lib/stage3d/mapPackFormat.ts`, pure, tested): `"VMPACK1\n"`, the
+  header's length (uint32 LE), the header (JSON: kind, format 1, map, patch,
+  exported, made, the scene, and per part its offset, length, opened size,
+  gzip or raw, type), then the parts: position, uv, color1, color2, normal,
+  layers, index, cut, ground, solid (gzip) and the lit, albedo, big and small
+  pictures (WebP). The header is checked against the file and the mesh's
+  sizes before anything is kept.
+- **Kept in the browser** (`src/lib/stage3d/mapPacks.ts`): the origin's
+  private storage (OPFS) under `maps3d/<map>.vmpack`, imported in
+  **Settings → 3D maps** (`MapPacksManager`: the list with map, patch, export
+  date and size, Remove, and "Add a map pack (.vmpack)"). It is the game's
+  level, so it is never uploaded and never committed (`*.vmpack` is in
+  `.gitignore`); each browser keeps its own. The import asks the browser to
+  keep the storage (`navigator.storage.persist()`). Parts are opened with
+  `DecompressionStream('gzip')`.
+- **The 2D / 3D switch.** Shown in the map's top-right corner (under
+  Theatre's bar in Theatre) when the browser has OPFS and WebGPU or WebGL2
+  (`stage3dSupported`) and this browser has the map's pack
+  (`useHasMapPack`). The choice is kept (`plays.dim`).
+- **The stage** (`src/lib/stage3d/mapStage.js`, typed by `mapStage.d.ts`;
+  plain JS because three ships no types): the 3D page ported whole except its
+  own replay. WebGPU (512 texture layers) or WebGL2; the baked map, the
+  game's colours, the sky light with the sun's and the sky's shadows, the
+  time of day, sun strength, walls sliced, the town, water and shore, GTAO,
+  SSGI, the lens blur and the band blur, seven warm-up frames so no view stops
+  to compile. `createMapStage(canvas, pack, options)` gives `goTo` (Map,
+  Isometric, 3D and between), `setBoard` (A to D, D by default), `turn`,
+  `follow`, `project`, `onFrame`, `pause`/`resume`, `dispose`.
+  `src/components/play/MapStage3D.tsx` loads it lazily: three.js stays out of
+  the 2D pages. It stays mounted and paused while the page shows 2D, so the
+  way back to 3D is instant; it is keyed by the map's name.
+- **The canvas on the floor** (`src/lib/stage3d/floorOverlay.ts`, pure,
+  tested). The Strategizer's canvas keeps drawing in its own 1000-unit view.
+  The stage follows it: the centre and height of the box it shows (in the
+  3D page's metres, through the map's transform) and its quarter turns. Each
+  frame the stage places four points of that box on its floor; the homography
+  from the svg's pixels to those becomes one CSS `matrix3d` on the svg, so
+  lines and areas lie on the floor. Every pointer goes back through the
+  inverse (`FloorLayer.toView`, `src/lib/stage3d/floorLayer.ts`), so drawing,
+  dragging, zoom and pan work tilted as they do flat. On the floor the canvas
+  draws no backdrop and no map art: the stage is the map. The Map view
+  straight from above is the identity: the canvas is as in 2D.
+- **Symbols on a flat layer.** A CSS 3D transform draws the svg as a picture
+  and stretches it, so text and tiles on the tilted svg went soft as the view
+  zoomed or leaned. Symbols are drawn on a second svg instead, untilted, over
+  the tilted one, with the same viewBox: agent tiles and names, callouts,
+  ability badges and a game-look area's seconds, markers, texts, ghosts, the
+  recalled strat's tiles, kill marks, the selection outline of an agent,
+  marker or text, the hover labels and the inline text editor. Each sits
+  where the floor shows its anchor: the layer holds the frame's homography
+  (view units to view units, `liftMatrix`) as `--m0` … `--m8`, set by the
+  stage once per frame, and each symbol carries its anchor as `--ax`, `--ay`
+  in a CSS transform that divides by w (`LIFT_TRANSFORM`); behind the camera
+  it shrinks to nothing. React draws nothing per frame. The anchor is a
+  registered number, so a step's move eases the anchor (the path follows the
+  floor) while the camera's moves are never late. Lines and areas (pens,
+  arrows, paths, ability areas, pops, tracers, a game-look area's time ring,
+  an ability's selection ring and handles) stay on the floor. The symbols
+  reach the layer through React portals into its slots (`LIFT_SLOTS`, bottom
+  to top), so presses on them go to the canvas's own handlers; an ability's
+  badge holds the ability's id for that.
+- **Presses on the whole floor.** The tilted svg takes presses only on its
+  own box as the floor shows it, a slanted patch (a diamond at board D, a
+  band in the free 3D view). Over the floor a transparent catcher fills the
+  canvas under it and takes the rest, through the same handlers, so a pan,
+  a drawing or a click starts anywhere on the floor. `floorUnder` turns a
+  screen point back into the svg's px and answers nothing over the horizon,
+  where the inverse would give a point behind the camera.
+- **The stage hears the live camera.** The canvas tells the stage its view
+  box from `cameraRef` (the camera as it is now), keyed on the scene's
+  viewport by value. Before, it sent the last committed camera, keyed on the
+  viewport object: a playing round rebuilds the scene every frame, and a pan
+  commits only when it ends, so each frame pulled the 3D camera back to where
+  the pan began and the map shook.
+- **Pans reach the whole map over the floor.** In 2D the camera keeps its
+  view box on the map square (centred where the box is wider than the map),
+  so nothing pans at zoom 1 and, zoomed in, the box stops at the map's edge.
+  Over the 3D floor the screen shows far more than the box, so that rule
+  stopped a pan well before the map's edge, and at zoom 1 a press on the
+  empty floor only cleared the selection. There `clampCamera(…, free)` holds
+  only the box's centre on the map, at any zoom: a pan goes on until the
+  map's edge reaches the middle of the view, and the empty floor pans at
+  zoom 1 too (the cursor shows a hand). `HOME` (a new map, Fit the map,
+  Reset zoom) is still the map fitted and centred (`placed` reads it so).
+  Leaving 3D the camera is held to the 2D bounds again, so a pan there does
+  not start out of them. Fit the map is enabled while a zoom-1 view is
+  panned off its fitted place.
+- **The bar and the panel** (the 3D page's panel, every control):
+  2D | 3D, Map, Isometric, 3D, the four board angles, and under the gear
+  the backend and fps, "From map to 3D" (the slider between the views),
+  Board look, Sky light, Time of day, Sun strength, Walls sliced, Town,
+  Water, AO and its amount, GI and its amount, Blur (lens, band, off) and its
+  amount. Right-drag turns and tilts the free views (not the boards). Kept
+  in `plays.3d.look` and `plays.3d.panel`.
+- **Left out on purpose:** the 3D page's own replay (pawns at height, aim
+  beams, its round picker, Play, speed, timeline, clock, tiles, the follow,
+  sight and utility switches). The Strategizer's replay mode draws its
+  players on the floor instead.
+- **Limit:** the canvas lies on one plane, the middle of the walked floors
+  (Ascent 3.07 m). Floors from -0.8 to 6.4 m sit off it, up to about 2 m on
+  screen at board D; lifting each symbol to its own floor is a later step.
+  The pack is 102 MB with gzip; meshopt would make it about 35 MB.
+- **Limit:** symbols keep their 2D size on screen everywhere; in the free 3D
+  view they do not grow toward the camera as the floor does. Over the 3D
+  floor they draw above every line and area (in 2D the callouts are under
+  them).
+- **Clipped with `overflow: clip`.** On the floor the tilted svg reaches far
+  past its box. `PlayCanvas`'s root clips it with `overflow: clip`, not
+  `hidden`: with `hidden` the map's box became scrollable (15,260 px wide)
+  and slid the canvas 200 px off the stage.
+
+**Checked** 2026-12-07 in headless Chrome (WebGPU) on the app's own modules:
+the pack imported through `importMapPack`, the stage built (1.4 s), warmed up
+(3.8 s) and ran at 136 fps at 1280 x 800; the views, board A and D, and a
+quarter turn. The minimap laid through `overlayFor` sits on the 3D walls on
+the Map view, board D, board D turned, Isometric zoomed in and 3D zoomed in
+and turned twice. `npm test` 748 pass, `tsc -b` and ESLint clean.
+
+**Checked signed in** the same day (dev server, Bastien's account, a new
+unsaved strat on Ascent): the switch shows on Ascent only; 3D opens on board D
+with the callouts upright on their spots; an agent dragged through the tilted
+floor lands where it is let go (A Site, 1 px off); an arrow drawn on board D
+runs B Site → Mid Link and is in the same place in 2D; wheel zoom to 212 %
+keeps the 3D camera on the canvas; the 3D view, right-drag (yaw -52 → -16°,
+pitch 30 → 39°, no edit made), the Map view (the strat as in 2D over the 3D
+map), board B; the panel with every control (WebGPU, 144 fps); Settings → 3D
+maps listing Ascent (exported 6 Dec, 102 MB). No console errors from the 3D.
+
+**Checked, the flat layer** the same day, in headless Chrome on the real
+`PlayCanvas` and `MapStage3D` mounted on their own (the routes need a
+sign-in), zoomed to 244 %: every symbol on screen sits within 0.3 px of where
+the tilted floor puts its anchor, on board D, in the free 3D view and halfway
+through a glide to board A; names and callouts are sharp. A real press on an
+agent's tile hits the flat layer; dragged 90 px it lands under the pointer
+(0 px off) and is selected with its outline; a click selects a text; a press on
+the empty floor reaches the tilted svg and clears the selection; hovering an
+ability's badge shows its label; back in 2D there is no flat layer and the
+canvas is as before. `npm test` 748 pass, `tsc -b` and ESLint clean.
+
+**Checked, pans while a round plays** the same day, on the same headless
+mount, with a new step every frame as the replay's frame store gives: before
+the fix a 3D pan at board D went back to its start 24 times in 49 frames
+(its track: 0 → 20 → 0 → 49 → 0 → 59…); after it, every frame goes forward, both ways
+at board D, from a corner outside the svg's patch, and from the lower half of
+the free 3D view; 2D pans are smooth both ways. Every point of the canvas
+takes presses in Isometric, board D and the free 3D view. `npm test`
+749 pass, `tsc -b` and ESLint clean.
+
+**Checked, pans to the map's edges** the same day, on the same headless
+mount with an empty strat: on board D at fit zoom, where a press only
+cleared the selection before, a pan reaches all four edges of the map (the
+view's centre from 500, 500 to 0 and 1000 on both axes); the same zoomed in
+to 244 %, and in the free 3D view at fit zoom. Fit the map then centres the
+whole map again and greys out. Back to 2D from a view panned off the map,
+the view is held inside it again (its centre from 2, 771 to 410, 744, the
+box's edge on the map's) and 2D pans stop at the map's edge as before; at
+zoom 1 in 2D nothing pans. `npm test` 751 pass, `tsc -b` clean, ESLint clean
+on the changed files.
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts
