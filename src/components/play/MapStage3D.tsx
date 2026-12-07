@@ -503,8 +503,13 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
                 <input type="checkbox" checked={look.town} onChange={e => set({ town: e.target.checked })} />
                 Show the town around at full height
               </label>
-              <label className={row}>
-                <input type="checkbox" checked={look.water} onChange={e => set({ water: e.target.checked })} />
+              <label className={row} title={stage && !stage.sea ? 'This map has no sea' : undefined}>
+                <input
+                  type="checkbox"
+                  checked={look.water && stage?.sea !== false}
+                  disabled={stage?.sea === false}
+                  onChange={e => set({ water: e.target.checked })}
+                />
                 Water around the map
               </label>
               <div className="space-y-1">

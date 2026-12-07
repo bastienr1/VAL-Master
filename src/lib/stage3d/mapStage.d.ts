@@ -96,6 +96,8 @@ export interface MapStage {
   readonly gameHour: number
   /** The height the canvas is laid at (m): the middle of the walked floors. */
   readonly floor: number
+  /** The map stands in a sea, so the water switch draws one (false: never any water). */
+  readonly sea: boolean
   readonly transform: PackScene['transform']
   readonly triangles: number
   readonly settings: StageSettings

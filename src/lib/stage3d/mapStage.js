@@ -123,6 +123,8 @@ export async function createMapStage(canvas, pack, options = {}) {
   // ── The pack ─────────────────────────────────────────────────────────────────
   status('Building the map…');
   const S = pack.scene, T = S.transform, GRID = S.grid, OUTSIDE = S.outside;
+  // A sea round the map only where the game has one (scene "sea"); packs from before the key keep theirs.
+  const hasSea = S.sea !== false;
   const cutField = pack.arrays.cut, groundField = pack.arrays.ground;
   let lowestFloor = Infinity;
   const walked = [];
@@ -857,7 +859,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     for (const c of caps) { c.visible = !slice.whole(); c.position.z = c.userData.band + lift - 0.03; }
     updateCamera();
     for (const listener of frameListeners) listener();
-    waterMesh.visible = settings.water && view.tilt > 0.01;
+    waterMesh.visible = hasSea && settings.water && view.tilt > 0.01;
     for (const twin of aoSheets) { twin.visible = twin.userData.of.visible; twin.position.copy(twin.userData.of.position); }
     aoWater.visible = waterMesh.visible;
     aoAmount.value = settings.aoAmount;
@@ -915,6 +917,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     backend: webgpu ? 'WebGPU' : 'WebGL2',
     gameHour: sunDay.hour,
     floor: floorZ,
+    sea: hasSea,
     transform: { ...T },
     triangles: S.triangles,
     settings,

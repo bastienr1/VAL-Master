@@ -68,16 +68,32 @@ const infoOf = (header: PackHeader, size: number): MapPackInfo => ({
 
 const listeners = new Set<() => void>()
 let version = 0
-/** Calls `listener` whenever a pack is added or removed; returns the unsubscribe. */
+function bump() {
+  version++
+  for (const listener of listeners) listener()
+}
+// The site's other tabs hear a change too: a pack added in Settings opened
+// beside the Strategizer gives that Strategizer its switch. Opened on first
+// use, so importing this module opens nothing.
+let channel: BroadcastChannel | null | undefined
+function otherTabs(): BroadcastChannel | null {
+  if (channel === undefined) {
+    channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('val-master.maps3d')
+    channel?.addEventListener('message', bump)
+  }
+  return channel
+}
+/** Calls `listener` whenever a pack is added or removed, in this tab or another; returns the unsubscribe. */
 export function onMapPacksChange(listener: () => void): () => void {
+  otherTabs()
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 /** Bumped on every change, for `useSyncExternalStore`. */
 export const mapPacksVersion = () => version
 function changed() {
-  version++
-  for (const listener of listeners) listener()
+  bump()
+  otherTabs()?.postMessage('changed')
 }
 
 // ── The packs ────────────────────────────────────────────────────────────────
