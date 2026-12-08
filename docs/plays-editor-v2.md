@@ -1905,6 +1905,102 @@ the plain button; with the pack removed, adding it from Ascent's note opens
 3D and closes the note; a change posted from another tab's channel reaches
 this one. `npm test` 751 pass, `tsc -b` and ESLint clean on the changed files.
 
+### 2.37 Replay data for 3D: heights, real flights and every reveal (reducer 0.9.0)
+
+Step A1 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. The
+3D proof page (outside the app) reads the raw export for what the bundle did
+not keep; reducer 0.9.0 writes it into the bundle so the app can draw a
+replay's abilities at their real height. Nothing in the app reads it yet:
+the 3D replay comes with the abilities pack and the effects layer.
+
+- **Players and pawns.** Each track row gains `z` (cm, the capsule's middle)
+  and `pitch` (degrees, up positive) after `weapon`; pawn rows gain the same
+  after `yaw`. The first six values are where they were, so every reader
+  that indexes them is unchanged (`ReplayTrackSample` types the two as
+  optional: an older bundle stops at `weapon`).
+- **Effects.** Every effect gains `z` and, when turned, `rot` ([pitch, yaw,
+  roll], where its actor appeared). Projectiles gain `flight`, every
+  replicated sample as `[t, x, y, z, vx, vy, vz]` (rows vrfkit leaves
+  unread, as on Cypher's Cyber Cage, are read by the reducer). Where the
+  game sends them: `radius` (a zone's, cm), `pop` and `stuckRot` (where a
+  thrown thing stuck, `[t, x, y, z]`, and its turn on what it stuck to),
+  `possessed` (when a camera or a drone was looked through, `[from, to]`),
+  `target` (the player a dart stuck to) and `lastHit` (when it last took
+  damage: a Boom Bot shot down, not run out). A Blast Pack set off before it
+  stuck has no `pop`.
+- **Every reveal.** `allReveals`, by player: each `[start, end, source]`
+  the game showed them to the other team, from the same vision lists as
+  §2.35. Source `recon` (the Recon reveals of §2.35, same starts), `dart`
+  (a Spycam dart on them), `drone` (an Owl Drone dart on them), `theft`
+  (a Neural Theft of the other team, 8 s), `haunt` (a Haunt eye of the other
+  team on), `cage` (a Cyber Cage of the other team going up around them,
+  1 s), `trapwire` (a Trapwire of the other team they crossed: within
+  1.5 m of the line between its two ends and 3 m of its height, from 0.5 s
+  before the reveal to 0.3 s after, while the wire is up), `self` (a blip
+  of 0.2 s or less at their own cast: Chamber's Rendezvous), or null. `reveals` stays the Recon Bolt's only, so the 2D
+  tracker is unchanged.
+- **Size.** Ascent 2de69be2: 1.23 to 1.44 MB gzipped (gate 2's limit is
+  3 MB). Lotus 00931947: 1.85 MB.
+
+**Checked** on 2026-12-09 against the 3D page's own files for 2de69be2
+(which read the raw export): every smoke's height (80), all 60 Trapwire
+anchors (height and turn), the flight sample count of every Shock Bolt (19),
+Paint Shell (29), Leer (25), Blast Pack (19), Showstopper rocket (4) and
+Cyber Cage throw (14), the 16 stuck Blast Packs' spot and turn and the 3 set
+off before they stuck, 7 cage radii, 21 Spycams' looked-through spans, 11 darts'
+targets, 19 Boom Bot ends and 3 Neural Theft heights all match. The page's
+61 reveal starts are the file's 61; `reveals` and every other section are
+the 0.8.0 file's, value for value, and the first six values of every track
+row unchanged. Sources on 2de69be2: 20 recon, 18 dart, 9 theft, 5 self,
+4 drone, 2 cage, 3 null; on Lotus 00931947: 12 theft, 11 haunt, 6 dart,
+2 cage, 3 null. Gate 2 passes on both (11/11, 24/24). `npm test` 754
+pass, `tsc -b` and ESLint clean on the changed files.
+
+**Rebuilt** on 2026-12-09 (`npm run replay:ingest -- --all --force`, the
+0.8.0 files kept in `VAL-Master-Replays\backup-reducer-0.8.0`): 82 of the
+84 saved replays converted and passed gate 2 with every check; the same two
+as before were skipped (1682b7b4, a kill spot 53 cm off Henrik's at p95;
+3fb27b9e, 98 of 100 kills in order), and 3fb27b9e keeps its 0.7.0 file. All
+58,638 effects have a height; the largest file is 2.45 MB (0.05 to 0.45 MB
+more per match). 2,655 reveals: 607 dart, 426 theft, 414 haunt, 385 recon,
+293 self, 175 drone, 19 cage, 336 null. Of the null ones, 298 last about
+1 s and 233 of those come while a Trapwire of the other team is up, 156 of
+them with the player within 1 m of the wire: Trapwire trips, the
+`trapwire` source added below. The live app reads 0.9.0 files as before
+(every reader indexes the rows' first six values).
+
+**Re-attached** the same day: 44 of the 47 attached matches had a new file
+(the other three are the two Deathmatch files and 3fb27b9e). That Chrome had
+no replay folder linked on the live site, so each went in through the
+match's own Replace input in the review, which runs `attachReplayBundle`
+(parse, match check, Storage upsert, `match_replays` row). Afterwards all 44
+rows' `size_bytes` and their Storage objects equal the local files, and a
+fresh load of 2de69be2 in the review and the match report reads the new
+file with no console errors.
+
+**The `trapwire` source**, added the same day. A Trapwire is two actors,
+`GameObject_Gumshoe_4_TripWire_C` and its `..._SecondWire_C`, set at the
+same moment by the same player. Across the 82 matches, 199 of the 336
+reveals with no source start with the player within 1.5 m (seen from above)
+of a live wire of the other team, measured on their samples from 0.5 s
+before the reveal to 0.3 s after; the next nearest was 3.5 m off, and
+nearly all 199 last about 1 s. The height check (3 m from the wire's height
+at that point along it) keeps a wire set up a wall. `self` is tested before
+`trapwire`, so 0.1 s blips at a player's own cast near a wire stay `self`.
+Totals now: 607 dart, 426 theft, 414 haunt, 385 recon, 293 self,
+199 trapwire, 175 drone, 19 cage, 137 null; 2de69be2 has 2 trapwire and
+1 null, Lotus 00931947 3 trapwire and none.
+
+The same change makes the converter give the same file for the same replay:
+the height and pitch now break ties when two samples of a player share a
+100 ms step, time, packet, place and turn. Before, about 1,000 of 11.5
+million track rows (and 95 pawn rows) could take the other sample, up to
+59 cm apart in height; place and turn never differed. Rebuilt again (82 of
+84, the same two skipped, 3fb27b9e's file put back; the previous files in
+`VAL-Master-Replays\backup-reducer-0.9.0-before-trapwire`) and re-attached
+the same way: 43 replaced, 2cb1e56e byte for byte unchanged. All 47 rows
+and stored files equal the local files.
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts
