@@ -93,6 +93,16 @@ test('a header is refused when it is not a pack, another format, or cut short', 
   assert.throws(() => parsePackHeader(JSON.stringify(wrong), SIZE), /position has the wrong size/)
 })
 
+test('the base layer: optional, and one of the solid layers when there', () => {
+  const withBase = header()
+  withBase.scene.solid = { ...withBase.scene.solid, base: 2 }
+  assert.equal(parsePackHeader(JSON.stringify(withBase), SIZE).scene.solid.base, 2)
+  assert.equal(parsePackHeader(JSON.stringify(header()), SIZE).scene.solid.base, undefined)
+  const beyond = header()
+  beyond.scene.solid = { ...beyond.scene.solid, base: 3 }
+  assert.throws(() => parsePackHeader(JSON.stringify(beyond), SIZE), /base is not one of its solid layers/)
+})
+
 test('keys and sizes', () => {
   assert.equal(packKey(' Ascent '), 'ascent')
   assert.equal(packSizeText(102_000_000), '102 MB')

@@ -1753,6 +1753,18 @@ Ascent page (`C:\Claude-tools\map-3d\index.html`, three.js) and its proposal
   `src/components/play/MapStage3D.tsx` loads it lazily: three.js stays out of
   the 2D pages. It stays mounted and paused while the page shows 2D, so the
   way back to 3D is instant; it is keyed by the map's name.
+- **A floor under the land (2026-12-08).** Tilted, the eye could look under
+  a roof's edge, past the step between two roofs, into a shell with no wall
+  on that side, and see the sky or the sea's foam: white jagged strips on
+  Corrode's roofs, gaps on Ascent's. `export_web3d.py` now closes the
+  closed-in holes in the caps and lids, and writes one more solid layer, the
+  base: the land under the level. The scene's `solid` says
+  `{ layers: 25, lids: 23, base: 24 }`; `parsePackHeader` refuses a base that
+  is not one of the solid layers. The stage draws the base as a sheet just
+  over the sea (the sea's height + 5 cm): the minimap in shade (× 0.6, a
+  little soft, never darker than the cut stone × 0.3), in the air's haze like
+  the rest; the sea still shows round the level and in its canals. Packs
+  made before it have no base and draw none; re-add the pack to get it.
 - **The canvas on the floor** (`src/lib/stage3d/floorOverlay.ts`, pure,
   tested). The Strategizer's canvas keeps drawing in its own 1000-unit view.
   The stage follows it: the centre and height of the box it shows (in the
