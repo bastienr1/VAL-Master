@@ -45,7 +45,8 @@ export interface PackScene {
   lowestCut: number
   bands: number[]
   slices: number[]
-  solid: { file: string; layers: number; lids: number }
+  /** `base`, since 2026-12-08: the layer that marks the land under the level (a floor for looks under roofs). */
+  solid: { file: string; layers: number; lids: number; base?: number }
   sun: [number, number, number]
   big: { file: string; count: number; columns: number; tile: number }
   small: { file: string; count: number; columns: number; tile: number }
@@ -137,6 +138,10 @@ export function parsePackHeader(json: string, fileSize: number): PackHeader {
   }
   for (const [name, bytes] of Object.entries(expect)) {
     if (header.files[name].bytes !== bytes) throw new Error(`The pack's ${name} has the wrong size for its mesh.`)
+  }
+  const { base, layers } = header.scene.solid
+  if (base !== undefined && !(Number.isInteger(base) && base >= 0 && base < layers)) {
+    throw new Error("The pack's base is not one of its solid layers. Make it again with pack_map.py.")
   }
   return header
 }

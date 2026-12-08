@@ -639,6 +639,40 @@ export async function createMapStage(canvas, pack, options = {}) {
   aoWater.position.copy(waterMesh.position); aoWater.frustumCulled = false;
   aoScene.add(aoWater);
 
+  // ── The base (BASE_FS): a floor under the land ───────────────────────────────
+  // Tilted, the eye can look under a roof's edge, past the step between two roofs, into a shell with no
+  // wall on that side. That look ends here, in shadow, and not in the sky or the sea's foam. It lies just
+  // over the sea, which still shows round the level and in its canals (no base there). Packs made before
+  // 2026-12-08 have no base layer, and draw none.
+  const BASE_Z = WATER_Z + 0.05, BASE_SHADE = 0.6;
+  function baseMaterial(depthOnly) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    m.colorNode = Fn(() => {
+      const p = positionWorld;
+      const uv = vec2(p.x.mul(100).mul(U.transform.x).add(U.transform.z), p.y.mul(100).mul(U.transform.y).add(U.transform.w));
+      Discard(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)));
+      const on = texture3D(solidTex, vec3(uv.x, uv.y.oneMinus(), float((S.solid.base + 0.5) / S.solid.layers))).r;
+      Discard(on.lessThan(0.42));
+      if (depthOnly) return vec4(0, 0, 0, 1);   // the pre-pass: no GI on the base
+      // Straight down it is the minimap; tilted, the minimap in shade and a little soft, so a look under a
+      // roof meets the roof's own colour, darker. Never black: the bake's cut walls are.
+      const away = p.sub(U.eye).length();
+      const shade = max(texture(bakeTex, uv).level(2).rgb.mul(BASE_SHADE), vec3(...CUT).mul(0.3));
+      const colour = mix(untone(shade), U.air, clamp(away.sub(U.haze.x).div(U.haze.y), 0, 1).mul(U.haze.z));
+      const game = untone(mix(shade, U.airG, clamp(away.sub(U.hazeG.x).div(U.hazeG.y), 0, 1).mul(U.hazeG.z)));
+      return vec4(mix(untone(texture(bakeTex, uv).rgb), mix(game, colour, U.sky), U.tilt), 1);
+    })();
+    flatMaterials.push(m);
+    return m;
+  }
+  if (S.solid.base !== undefined) {
+    const baseSheet = new THREE.Mesh(sheet, baseMaterial(false));
+    baseSheet.position.set(centre.x, centre.y, BASE_Z); baseSheet.frustumCulled = false; baseSheet.name = 'base';
+    const aoBase = new THREE.Mesh(sheet, baseMaterial(true));
+    aoBase.position.copy(baseSheet.position); aoBase.frustumCulled = false;
+    scene.add(baseSheet); aoScene.add(aoBase);
+  }
+
   // What is behind the level (SKY_FS): dark round the flat map; the board's blue-grey air with a pool of
   // light under it once tilted with the board look; the paper with the sky light on.
   const look = { near: [0.038, 0.048, 0.068], far: [0.074, 0.086, 0.115], glow: [0.050, 0.058, 0.076] };
