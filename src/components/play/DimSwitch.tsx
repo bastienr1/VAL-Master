@@ -3,7 +3,7 @@
  * browser has the map's pack, 3D opens the stage. Where it has none yet, 3D
  * shows dimmed and opens a note under it: what a pack is, a button that keeps
  * one from this device right here (and opens 3D when it is this map's), and
- * Settings → 3D maps in a new tab, so the strat open here stays as it is.
+ * Settings → 3D packs in a new tab, so the strat open here stays as it is.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -123,7 +123,7 @@ export default function DimSwitch({ map, ready, on3d, className = '' }: Props) {
             rel="noopener noreferrer"
             className="flex items-center gap-1 text-xs text-val-cyan hover:underline"
           >
-            Settings → 3D maps <ExternalLink className="h-3 w-3" />
+            Settings → 3D packs <ExternalLink className="h-3 w-3" />
           </a>
           <input
             ref={input}

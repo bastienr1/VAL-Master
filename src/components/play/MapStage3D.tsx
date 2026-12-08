@@ -131,7 +131,7 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
     // A new map is a new stage: the page keys this component by the map's name.
     ;(async () => {
       const pack = await openMapPack(map.name)
-      if (!pack) throw new Error(`There is no 3D map of ${map.name} on this device: Settings → 3D maps.`)
+      if (!pack) throw new Error(`There is no 3D map of ${map.name} on this device: Settings → 3D packs.`)
       const t = pack.header.scene.transform
       if (
         transform &&
