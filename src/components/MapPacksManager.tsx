@@ -1,5 +1,5 @@
 /**
- * Settings → 3D maps (docs/plays-editor-v2.md §2.36): the 3D map packs kept
+ * Settings → 3D packs → Maps (docs/plays-editor-v2.md §2.36): the 3D map packs kept
  * in this browser, one per map. A pack is the game's level geometry, so it is
  * imported from a file on this device and never uploaded; each browser keeps
  * its own. A map with a pack gets the Strategizer's 2D / 3D switch.
@@ -43,7 +43,7 @@ export default function MapPacksManager() {
   }, [supported, version])
 
   if (!supported) {
-    return <p className="text-xs text-text-secondary">This browser has no private storage for 3D maps. Chrome or Edge on a computer has.</p>
+    return <p className="text-xs text-text-secondary">This browser has no private storage for 3D packs. Chrome or Edge on a computer has.</p>
   }
 
   const add = async (file: File) => {

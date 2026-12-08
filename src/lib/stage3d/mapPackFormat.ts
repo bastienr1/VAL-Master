@@ -19,7 +19,7 @@ export const PACK_MAGIC = 'VMPACK1\n'
 export const PACK_PREFIX_BYTES = 12
 export const PACK_FORMAT = 1
 
-export type PackPartType = 'f32' | 'u8' | 'i8' | 'u16' | 'u32' | 'webp'
+export type PackPartType = 'f32' | 'u8' | 'i8' | 'u16' | 'u32' | 'webp' | 'png'
 
 export interface PackPart {
   /** Where the part starts in the file. */
@@ -89,15 +89,20 @@ export type PackPartName = (typeof PACK_PARTS)[number]
 /** The key a map's pack is kept under: its name in lower case. */
 export const packKey = (map: string) => map.trim().toLowerCase()
 
-/** The header's length from the file's first 12 bytes; throws when they are not a pack's. */
-export function packHeaderLength(prefix: Uint8Array): number {
-  if (prefix.length < PACK_PREFIX_BYTES) throw new Error('Not a map pack: the file is too short.')
+/**
+ * The header's length from the file's first 12 bytes; throws when they are not a pack's. `what` names
+ * the pack in the message (the abilities pack shares the container, `abilityPackFormat.ts`).
+ */
+export function packHeaderLength(prefix: Uint8Array, what = 'map pack'): number {
+  if (prefix.length < PACK_PREFIX_BYTES) throw new Error(`Not ${article(what)}: the file is too short.`)
   const magic = new TextDecoder().decode(prefix.subarray(0, 8))
-  if (magic !== PACK_MAGIC) throw new Error('Not a map pack (.vmpack): it does not start as one.')
+  if (magic !== PACK_MAGIC) throw new Error(`Not ${article(what)} (.vmpack): it does not start as one.`)
   const length = new DataView(prefix.buffer, prefix.byteOffset, prefix.byteLength).getUint32(8, true)
-  if (length < 2 || length > 64 * 1024 * 1024) throw new Error('Not a map pack: its header has no sensible length.')
+  if (length < 2 || length > 64 * 1024 * 1024) throw new Error(`Not ${article(what)}: its header has no sensible length.`)
   return length
 }
+
+const article = (what: string) => (/^[aeiou]/i.test(what) ? `an ${what}` : `a ${what}`)
 
 /**
  * The header from its JSON, checked against the file's size: every part the
@@ -109,6 +114,9 @@ export function parsePackHeader(json: string, fileSize: number): PackHeader {
     header = JSON.parse(json) as PackHeader
   } catch {
     throw new Error('Not a map pack: its header is not JSON.')
+  }
+  if ((header as { kind?: unknown } | null)?.kind === 'val-master-abilities-pack') {
+    throw new Error('This is the abilities pack: add it under Abilities.')
   }
   if (header?.kind !== 'val-master-map-pack') throw new Error('Not a VAL Master map pack.')
   if (header.format !== PACK_FORMAT) {

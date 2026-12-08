@@ -83,6 +83,7 @@ test('a whole header reads', () => {
 test('a header is refused when it is not a pack, another format, or cut short', () => {
   assert.throws(() => parsePackHeader('{', SIZE), /not JSON/)
   assert.throws(() => parsePackHeader(JSON.stringify({ ...header(), kind: 'other' }), SIZE), /Not a VAL Master/)
+  assert.throws(() => parsePackHeader(JSON.stringify({ ...header(), kind: 'val-master-abilities-pack' }), SIZE), /abilities pack: add it under Abilities/)
   assert.throws(() => parsePackHeader(JSON.stringify({ ...header(), format: 2 }), SIZE), /format 2/)
   assert.throws(() => parsePackHeader(JSON.stringify(header()), SIZE - 1), /cut short/)
   const missing = header()

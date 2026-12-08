@@ -9,6 +9,7 @@ import type { BackfillResult } from '../lib/gameContent'
 import { useGameContent } from '../hooks/useGameContent'
 import HomeArtManager from '../components/HomeArtManager'
 import MapPacksManager from '../components/MapPacksManager'
+import AbilityPackManager from '../components/AbilityPackManager'
 
 const REGIONS = [
   { value: 'ap', label: 'AP — Asia-Pacific' },
@@ -365,10 +366,19 @@ export default function Settings() {
 
       <SectionCard
         id="maps-3d"
-        title="3D maps"
-        description="A map's 3D pack (.vmpack, made with pack_map.py) gives the Strategizer its 2D / 3D switch. It is the game's level, so it stays in this browser: nothing is uploaded, and each browser keeps its own."
+        title="3D packs"
+        description="The game's own files for 3D, so they stay in this browser: nothing is uploaded, and each browser keeps its own. A map's pack (made with pack_map.py) gives the Strategizer its 2D / 3D switch; the abilities pack (pack_abilities.py) gives 3D the game's own ability models."
       >
-        <MapPacksManager />
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <h3 className="text-xs text-text-secondary uppercase tracking-wider font-medium">Maps</h3>
+            <MapPacksManager />
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-xs text-text-secondary uppercase tracking-wider font-medium">Abilities</h3>
+            <AbilityPackManager />
+          </div>
+        </div>
       </SectionCard>
 
       <SectionCard title="Account">

@@ -2001,6 +2001,69 @@ million track rows (and 95 pawn rows) could take the other sample, up to
 the same way: 43 replaced, 2cb1e56e byte for byte unchanged. All 47 rows
 and stored files equal the local files.
 
+### 2.38 The abilities pack: the game's ability models on the device
+
+Step A3 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. The
+3D proof page draws the game's own models for the abilities done in 3D
+(Raze, Cypher, Sova's Shock Bolt, Clove's Ruse, Reyna's Leer); the app gets
+them the way it gets a map: one file, kept in the browser, never uploaded.
+Nothing draws them yet: the effects layer comes next.
+
+- **One file**, `abilities.vmpack`, made by
+  `VAL-Master-Replays/mapbake/pack_abilities.py` from the page's
+  `abilities3d/` (the exporter's skel and static modes). The map pack's
+  container (§2.36, `"VMPACK1\n"`, the header's length, the JSON header, the
+  parts) with its own kind, `val-master-abilities-pack`, format 1. The
+  header: patch, exported, made, `abilities` (the ids done in 3D in the
+  tracker's `status3d.json`, e.g. `raze-q`), `models` (each model.json as the
+  exporter wrote it: sections, materials, bones, plus where its `ref`, `uv`,
+  `indices` and, when skinned, `bone` arrays lie), `textures` (each PNG's
+  game path, size, sRGB and whether it repeats), `roles` and `files`. Model
+  arrays are gzipped; the PNGs are stored as they are (lossless, as the page
+  uses them). The pack of 2026-12-09: 16.5 MB, 27 models, 60 textures, 33
+  roles, 11 abilities.
+- **Roles, not hashes.** `roles` is the page's texture table (`bowDF`,
+  `trapMRAE`, `cyCircuit`, `cyStar`...): what the effects code uses a texture
+  for, the texture it is and whether it repeats there. App code asks for a
+  role (`pack.role('cyCircuit')`), never for a file.
+- **Format** (`src/lib/stage3d/abilityPackFormat.ts`, pure, tested): every
+  model array and texture lies inside the file, each array is the size its
+  model says (ref 12 bytes a vertex, uv 8, bone 1, indices 4 an index), a
+  model's sections hold no more triangles than its indices, and every role
+  names a texture the pack holds. A map pack offered here says "This is a map
+  pack (Ascent): add it under Maps"; the abilities pack offered as a map pack
+  says to add it under Abilities. `packHeaderLength` names the kind of pack
+  in its messages.
+- **Kept in the browser** (`src/lib/stage3d/abilityPack.ts`): OPFS
+  `abilities3d/abilities.vmpack`, one at a time (a newer one replaces it;
+  a file that does not check out never replaces a good one), with the map
+  packs' change signal (its own channel, `val-master.abilities3d`).
+  `openAbilityPack()` gives `modelPart(model, part)` (gzip opened) and
+  `role(name)` (the PNG, whether it repeats, sRGB).
+- **Settings → 3D packs** (was "3D maps"; the anchor stays `#maps-3d`): the
+  card's description covers both, then **Maps** (`MapPacksManager`, as
+  before) and **Abilities** (`AbilityPackManager`): the count and the agents
+  ("11 abilities · Clove, Cypher, Raze, Reyna and Sova"), models and textures,
+  patch, export date, size, Remove; "Add the abilities pack (.vmpack)", or
+  "Replace the abilities pack" when one is kept; a kept file that cannot be
+  read says so and offers Remove. The 3D switch's note and the stage's error
+  now point to Settings → 3D packs.
+
+**Checked** on 2026-12-09 in the dev server (signed out, the storage module
+and the two rows mounted in the page): the real pack imports (16,544,435
+bytes), reads back the same, tells listeners once; the Spycam's `ref` opens
+to 57,228 bytes with the source file's first vertex, its `bone` to 4,769
+bytes, the arrow has none; `cyCircuit` decodes as a 512 x 512 picture that
+repeats, `cyStar` does not repeat, an unknown role gives null. The Ascent
+map pack is refused with "add it under Maps" (through the row's own file
+input too), the abilities pack as a map pack with "add it under Abilities",
+a pack cut at 5 MB as cut short, a 5-byte file as too short; the kept pack
+stays after each refusal; Remove clears it and the row shows the empty
+state. In mapbake, all 145 parts open to their source files byte for byte.
+`npm test` 760 pass, `tsc -b` clean, ESLint clean on the changed files
+(`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
+branch does not touch).
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts

@@ -1,6 +1,6 @@
 /**
  * Whether this device has a map's 3D pack (docs/plays-editor-v2.md §2.36),
- * kept current as packs are added and removed in Settings → 3D maps (in this
+ * kept current as packs are added and removed in Settings → 3D packs (in this
  * tab or another).
  */
 

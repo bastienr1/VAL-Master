@@ -1,7 +1,7 @@
 /**
  * The 3D map packs on this device (docs/plays-editor-v2.md §2.36): kept in the
  * browser's own private storage (OPFS, `maps3d/<map>.vmpack`), imported from
- * a file in Settings → 3D maps, never uploaded. A map whose pack is here gets
+ * a file in Settings → 3D packs, never uploaded. A map whose pack is here gets
  * the Strategizer's 2D/3D switch.
  */
 
