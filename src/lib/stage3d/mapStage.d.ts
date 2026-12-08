@@ -90,6 +90,33 @@ export interface StagePose {
   turned: boolean
 }
 
+/**
+ * What a layer draws with (`addLayer`). three's objects are `unknown` here: three ships no types, and
+ * a layer is plain JavaScript like the stage.
+ */
+export interface StageLayerKit {
+  /** The scene the map is drawn in. */
+  scene: unknown
+  /** The depth pre-pass's scene: a solid piece's black twin goes here, so the AO and the blur see it. */
+  pre: unknown
+  camera: unknown
+  renderer: unknown
+  /** The sun's direction (a TSL uniform of a vec3), for lighting a model as the map is lit. */
+  sun: unknown
+  /** The page's untone (a TSL function): the linear colour that shows as a display colour. */
+  untone: unknown
+  /** How many times its size something `metres` big is drawn at `at` to be at least `px` on screen, at most `most`. */
+  grown(metres: number, px: number, at: [number, number, number], most: number): number
+  /** The height the canvas is laid at (m). */
+  floor: number
+}
+
+/** A 3D layer drawn with the map: updated each frame once the camera is placed, before the draw. */
+export interface StageLayer {
+  update(): void
+  dispose(): void
+}
+
 export interface MapStage {
   readonly backend: 'WebGPU' | 'WebGL2'
   /** The hour whose sun is the game's own. */
@@ -122,6 +149,8 @@ export interface MapStage {
   resize(): void
   /** Called every frame once the camera is placed, before the draw; returns the unsubscribe. */
   onFrame(listener: () => void): () => void
+  /** Adds a 3D layer, made from the stage's kit; returns its removal (which disposes it). */
+  addLayer(make: (kit: StageLayerKit) => StageLayer): () => void
   fps(): number
   pause(): void
   resume(): void

@@ -875,6 +875,20 @@ export async function createMapStage(canvas, pack, options = {}) {
     renderer.setRenderTarget(null);
   }
   const frameListeners = new Set();
+  // ── Layers: 3D things drawn with the map (the abilities' game models, §2.39) ──
+  // A layer is made once from what it needs to draw with the map: the scene; the depth pre-pass's scene,
+  // where a solid piece puts a black twin so the AO and the depth of field see it (as the page's
+  // fxPre); the camera; the light (U.sun) and the page's untone for colours; and `grown`, how many times
+  // its size a thing is drawn so it stays readable from far (the page's grown()). Its update() runs each
+  // frame once the camera is placed, before the draw.
+  const layers = new Set();
+  /** How many times its size something `metres` big is drawn so it is at least `px` on screen, at most `most` times. */
+  function grown(metres, px, at, most) {
+    const along = toPoint.set(at[0], at[1], at[2]).sub(camera.position).dot(U.forward.value);
+    const perMetre = canvas.height / 2 / (Math.tan(cam.lens * DEG / 2) * Math.max(along, 0.1));
+    return clampJ(px / (metres * perMetre / renderer.getPixelRatio()), 1, most);
+  }
+  const layerKit = { scene, pre: aoScene, camera, renderer, sun: U.sun, untone, grown, floor: floorZ };
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {
     if (state.anim) stepGlide();
@@ -893,6 +907,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     for (const c of caps) { c.visible = !slice.whole(); c.position.z = c.userData.band + lift - 0.03; }
     updateCamera();
     for (const listener of frameListeners) listener();
+    for (const layer of layers) layer.update();
     waterMesh.visible = hasSea && settings.water && view.tilt > 0.01;
     for (const twin of aoSheets) { twin.visible = twin.userData.of.visible; twin.position.copy(twin.userData.of.position); }
     aoWater.visible = waterMesh.visible;
@@ -982,12 +997,19 @@ export async function createMapStage(canvas, pack, options = {}) {
     },
     size: () => [W, H],
     onFrame(listener) { frameListeners.add(listener); return () => frameListeners.delete(listener); },
+    addLayer(make) {
+      const layer = make(layerKit);
+      layers.add(layer);
+      return () => { if (layers.delete(layer)) layer.dispose(); };
+    },
     fps: () => fps,
     pause() { run(false); },
     resume() { run(true); },
     dispose() {
       run(false);
       frameListeners.clear();
+      for (const layer of layers) layer.dispose();
+      layers.clear();
       geometry.dispose(); sheet.dispose(); waterMesh.geometry.dispose();
       for (const t of [bakeTex, plainTex, bigTex, smallTex, cutTex, solidTex, shore.t]) t.dispose();
       for (const m of [...Object.values(mapMaterials), ...flatMaterials, waterMaterial, aoWater.material]) m.dispose();

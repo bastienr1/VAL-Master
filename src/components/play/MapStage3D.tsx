@@ -19,9 +19,12 @@
  * while the page is on 2D, so switching back is instant.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Box, Loader2, Settings2 } from 'lucide-react'
 import { openMapPack } from '../../lib/stage3d/mapPacks'
+import { abilityPackVersion, onAbilityPackChange, openAbilityPack } from '../../lib/stage3d/abilityPack'
+import { abilityLayer, loadLayerAssets, type LayerFrame } from '../../lib/stage3d/abilities/abilityLayer.js'
+import type { RazeShape } from '../../lib/stage3d/abilities/razeShapes'
 import { BOARDS, createMapStage, type BoardKey, type MapStage, type StagePack, type StageSettings } from '../../lib/stage3d/mapStage.js'
 import {
   floorUnder,
@@ -91,9 +94,16 @@ export interface MapStage3DProps {
   onLeave(): void
   /** In Theatre the bar drops under Theatre's own. */
   theatre?: boolean
+  /**
+   * The replay's abilities to draw with the game's models (§2.39): the shapes, and the replay's time
+   * (ms) read each frame. Null outside the replay view.
+   */
+  abilities?: { shapes: readonly RazeShape[]; time(): number } | null
+  /** Whether the ability layer draws (the abilities pack is on this device and the stage is up). */
+  onAbilities?(drawing: boolean): void
 }
 
-export default function MapStage3D({ map, active, onFloor, onLeave, theatre = false }: MapStage3DProps) {
+export default function MapStage3D({ map, active, onFloor, onLeave, theatre = false, abilities = null, onAbilities }: MapStage3DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<MapStage | null>(null)
   const [stage, setStage] = useState<MapStage | null>(null)
@@ -215,6 +225,48 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [stage])
+
+  // ── The abilities (§2.39) ────────────────────────────────────────────────
+  // With the abilities pack on this device, the replay's abilities are drawn by the stage with the game's
+  // own models, at their heights; the page then leaves their 2D symbols off the floor. Read each frame.
+  const abilitiesRef = useRef(abilities)
+  const onAbilitiesRef = useRef(onAbilities)
+  useEffect(() => {
+    abilitiesRef.current = abilities
+    onAbilitiesRef.current = onAbilities
+  })
+  const abilityPack = useSyncExternalStore(onAbilityPackChange, abilityPackVersion)
+  useEffect(() => {
+    if (!stage) return
+    let cancelled = false
+    let remove: (() => void) | null = null
+    let assets: { dispose(): void } | null = null
+    const source = (): LayerFrame | null => {
+      const now = abilitiesRef.current
+      return now ? { t: now.time(), shapes: now.shapes } : null
+    }
+    ;(async () => {
+      const pack = await openAbilityPack()
+      if (!pack || cancelled) return
+      const loaded = await loadLayerAssets(pack)
+      if (cancelled) {
+        loaded.dispose()
+        return
+      }
+      assets = loaded
+      remove = stage.addLayer(abilityLayer(loaded, source))
+      onAbilitiesRef.current?.(true)
+    })().catch(e => {
+      // Without a usable pack the abilities stay the 2D symbols on the floor.
+      console.warn('The abilities pack could not be used:', e)
+    })
+    return () => {
+      cancelled = true
+      if (remove) onAbilitiesRef.current?.(false)
+      remove?.()
+      assets?.dispose()
+    }
+  }, [stage, abilityPack])
 
   // ── The floor ─────────────────────────────────────────────────────────────
   // Each frame, once the camera is placed: the svg laid on the floor, and the flat layer's symbols moved to their floor spots.

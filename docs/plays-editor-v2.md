@@ -1968,6 +1968,72 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze first
+
+Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
+replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
+them: the game's own models out of the abilities pack (§2.38), the effects
+round them rebuilt from the game's numbers, at the heights the replay file
+gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
+the floor is not drawn; the 2D view is unchanged. Clove's Ruse, Cypher,
+Sova's Shock Bolt and Reyna's Leer follow the same way; players at their
+heights are step A2.
+
+- **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
+  page exporter's Raze part, made from the bundle's own records, so the app
+  and the page draw the same. Paint Shells: the grenade's `flight` filled
+  every 10 ms (a cubic between samples, the two arcs to where they meet at a
+  bounce) to the spawner's spot, then its own bomblets (same owner, up to
+  four, 0 to 600 ms after the burst, within 1 m). Blast Pack: its flight to
+  the explode indicator's spot (`pop`), its face out of what it stuck to
+  (`stuckRot`, turned round when it faces the way it flew in), its blast (the
+  explosion within 30 ms, or its end). Boom Bot: the pawn's samples at their
+  heights; ran out (lived 5 s and was not hit as it ended, carried on at its
+  last speed to its last instant) or went off. Showstopper: its samples, then
+  on from the last one to the hit. Each shape lists every effect it draws.
+  A bundle from before 0.9.0 gives no shapes.
+- **The stage's layers** (`mapStage.js`): `stage.addLayer(make)` hands
+  `make` the stage's kit (scene, the depth pre-pass, camera, renderer, sun,
+  `untone`, `grown`, floor height) and calls its `update()` each frame after
+  the frame listeners; the returned function removes it, and the stage
+  disposes its layers with itself.
+- **The effects kit** (`fx.js`): the page's pools (taken, placed and put
+  away each frame), materials and eye-facing helpers. A game model has a
+  black twin in the pre-pass, so the AO and the depth of field see it;
+  overlays are transparent and write no depth.
+- **Raze** (`raze.js`): the page's Paint Shells, Blast Pack, Boom Bot and
+  Showstopper with their numbers, unchanged; the sparks and puffs are seeded
+  by the effect's index (the page seeds by its own ability ids, so they fall
+  differently there).
+- **Assets** (`assets.js`): the models from the pack's parts, the textures
+  from its PNGs, as the page loads them; `abilityLayer.js` loads them once per
+  opened pack and draws the shapes `source()` gives at its time, each on its
+  own: one that throws is left out from then on (said once in the console)
+  and the replay goes on, where an error out of `update()` would stop the
+  stage's loop.
+- **In the Strategizer**: `PlayDesigner` makes the shapes from the replay's
+  bundle and hands `MapStage3D` the ones whose layer is on (Boom Bots with
+  the pawns' toggle, the rest with the utility toggle) and the replay's
+  clock. `MapStage3D` opens the pack once the stage is up and adds the
+  layer; once it draws, those shapes' effects (`replay.ids.forEffect`) are
+  hidden from the flat layer. No pack, a pack that cannot be read or a
+  bundle before 0.9.0: the 2D symbols stay, and a failure only warns in the
+  console.
+
+**Checked** on 2026-12-09. The shapes against the page's files for the
+Ascent 13–5 match (2de69be2): all 71 match (29 Paint Shells, 19 Blast
+Packs, 19 Boom Bots, 4 Showstoppers), the worst 0.21 m off for a grenade,
+0.16 m for a satchel with the same faces, 0.35 m along a Boom Bot's drive
+and 0.27 m at its end, 0.13 m for a rocket. In the dev server, the replay
+in 3D beside the page at the same camera and moments: the grenade in flight
+with its blink and trail, its burst and bomblets, the Blast Pack stuck on
+the box and its blast, a Boom Bot with its scan and a Showstopper in flight
+show the same models in the same places and colours (puffs placed by their
+seeds). Raze's ability badges are off the floor in 3D at six moments of four
+rounds and back in 2D. The first Paint Shell adds no stall to the frame
+time (measured with the browser pane hidden). `npm test` 769 pass,
+`tsc -b` clean, ESLint clean on the changed files.
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts

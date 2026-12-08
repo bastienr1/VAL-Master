@@ -1,0 +1,22 @@
+/**
+ * Types of the ability layer (`abilityLayer.js`, docs/plays-editor-v2.md §2.39). The layer is plain
+ * JavaScript like the stage, because three ships no types of its own.
+ */
+
+import type { OpenAbilityPack } from '../abilityPack'
+import type { StageLayer, StageLayerKit } from '../mapStage.js'
+import type { RazeShape } from './razeShapes'
+
+/** The pack's models and textures the layer draws with, loaded once. */
+export interface LayerAssets {
+  dispose(): void
+}
+
+/** What the layer draws this frame: the replay's time (ms) and the shapes to look at then. */
+export interface LayerFrame {
+  t: number
+  shapes: readonly RazeShape[]
+}
+
+export function loadLayerAssets(pack: OpenAbilityPack): Promise<LayerAssets>
+export function abilityLayer(assets: LayerAssets, source: () => LayerFrame | null): (kit: StageLayerKit) => StageLayer

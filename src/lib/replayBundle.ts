@@ -53,8 +53,12 @@ export interface ReplayWeapon {
   cat: string | null
 }
 
-/** `[t, x, y, yaw, alive, weapon]` — `weapon` indexes `weapons`, `alive` is 0 | 1. */
-export type ReplayTrackSample = [number, number, number, number, 0 | 1, number | null]
+/**
+ * `[t, x, y, yaw, alive, weapon, z?, pitch?]` — `weapon` indexes `weapons`, `alive` is 0 | 1.
+ * Reducer 0.9.0 adds `z` (cm, the capsule's middle) and `pitch` (degrees, up positive) at the end;
+ * older bundles stop at `weapon`, so read those two as optional.
+ */
+export type ReplayTrackSample = [number, number, number, number, 0 | 1, number | null, number?, number?]
 
 export interface ReplayKill {
   t: number
@@ -97,6 +101,27 @@ export interface ReplayEffect {
   points?: Array<[number, number, number]>
   /** Reducer 0.3.0: where a projectile or a pawn went, [t, x, y] at most every 100 ms, the last one kept. */
   track?: Array<[number, number, number]>
+  /** Reducer 0.9.0: how high its actor appeared (cm). */
+  z?: number
+  /** Reducer 0.9.0: its actor's turn as it appeared, [pitch, yaw, roll] in degrees; absent when all 0. */
+  rot?: [number, number, number]
+  /**
+   * Reducer 0.9.0, projectiles: every replicated sample, `[t, x, y, z, vx, vy, vz]` (cm, cm/s),
+   * so the 3D map can draw the real arc and its bounces.
+   */
+  flight?: Array<[number, number, number, number, number, number, number]>
+  /** Reducer 0.9.0: a zone's radius (cm), e.g. Cypher's Cyber Cage. */
+  radius?: number
+  /** Reducer 0.9.0: where a thrown thing stuck or goes off, `[t, x, y, z]` (Raze's Blast Pack). */
+  pop?: [number, number, number, number]
+  /** Reducer 0.9.0: its turn on what it stuck to, [pitch, yaw, roll] in degrees. */
+  stuckRot?: [number, number, number]
+  /** Reducer 0.9.0: when a camera or drone was looked through, `[from, to]`, `to` null while still on. */
+  possessed?: Array<[number, number | null]>
+  /** Reducer 0.9.0: the subject a dart stuck to (Cypher's Spycam dart, Sova's Owl Drone dart). */
+  target?: string
+  /** Reducer 0.9.0: when it last took damage (a Boom Bot shot down rather than run out). */
+  lastHit?: number
 }
 
 export interface ReplaySpike {
@@ -105,8 +130,8 @@ export interface ReplaySpike {
   defuses: Array<{ t: number; round: number; player: string | null }>
 }
 
-/** `[t, x, y, yaw]` */
-export type ReplayPawnSample = [number, number, number, number]
+/** `[t, x, y, yaw, z?, pitch?]` — reducer 0.9.0 adds `z` (cm) and `pitch` (degrees, -180..180). */
+export type ReplayPawnSample = [number, number, number, number, number?, number?]
 
 export interface ReplayPawn {
   cls: string
@@ -124,6 +149,16 @@ export type ReplayKit = Partial<Record<'C' | 'Q' | 'E' | 'X', ReplayCharges>> & 
   /** The points this player's ultimate cost in this match, when known. */
   cost?: number
 }
+
+/**
+ * What showed a player to the other team (reducer 0.9.0 `allReveals`): a Recon Bolt's wave, a
+ * Spycam dart, an Owl Drone dart, a Neural Theft, Fade's Haunt, a Cyber Cage going up around them,
+ * a Trapwire they crossed, or a short blip at their own cast (Chamber's Rendezvous).
+ */
+export type ReplayRevealSource = 'recon' | 'dart' | 'drone' | 'theft' | 'haunt' | 'cage' | 'trapwire' | 'self'
+
+/** `[start, end, source]`; source null when the reducer could not tell what showed them. */
+export type ReplayReveal = [number, number, ReplayRevealSource | null]
 
 /** `[t, health, armour]` rows in time order. Before the first row a player is on 100 and no armour. */
 export type ReplayVitals = Array<[number, number, number]>
@@ -167,6 +202,11 @@ export interface ReplayBundle {
   blinds?: Record<string, Array<[number, number]>>
   /** Reducer 0.8.0, by subject: the [start, end] of each time a Recon Bolt's wave showed them to the other team. */
   reveals?: Record<string, Array<[number, number]>>
+  /**
+   * Reducer 0.9.0, by subject: every time the game showed them to the other team, in time order,
+   * whatever showed them (`reveals` stays the Recon Bolt's only, for the 2D tracker).
+   */
+  allReveals?: Record<string, ReplayReveal[]>
 }
 
 /** A file that is not a usable bundle. The message is written for the person who picked it. */
