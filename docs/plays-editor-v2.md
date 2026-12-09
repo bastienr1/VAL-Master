@@ -2082,16 +2082,16 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, then Clove
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, then Cypher
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
 them: the game's own models out of the abilities pack (§2.38), the effects
 round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
-the floor is not drawn; the 2D view is unchanged. Sova came second and
-Clove's Ruse third (at the end of this section); Cypher and Reyna's Leer
-follow the same way; players at their heights are step A2.
+the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
+Ruse third and Cypher fourth (at the end of this section); Reyna's Leer
+follows the same way; players at their heights are step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
   page exporter's Raze part, made from the bundle's own records, so the app
@@ -2245,6 +2245,67 @@ The one difference is meant: the after-death Ruse there is the enemy Clove's
 in the app and in ally colours on the page. No 2D Ruse symbol under the 3D
 one; Reyna's Leer keeps its 2D symbol until she comes. `npm test` 779 pass,
 `tsc -b` clean, ESLint clean on the changed files.
+
+**Cypher, the fourth** (2026-12-09, branch `feature/cypher-3d`). The page's
+Trapwire, Cyber Cage, Spycam and Neural Theft (passed 2026-12-08): the game's
+models from the pack (`trap`, `cypher-cage`, `cypher-camera` with its bones,
+`cypher-dart`, `cypher-hat`, `cypher-vfx-Cylinder`) and their textures (roles
+`trapDF`, `trapMRAE`, `cyTpDF`, `cyTpMRAE`, `cyScan`, `cyNoise`, `cyCircuit`,
+`cyIcon`, `cyShaft`, `cyStar`, `branch`), all in the pack since A3.
+
+- **Shapes** (`cypherShapes.ts`, pure, 5 tests), the page exporter's Cypher
+  part from the bundle's own records:
+  - `tripwire`: both anchors (the wire and its `_SecondWire_C`, within
+    50 ms) with their turns, standing to the round's end when the replay
+    never closes it;
+  - `cagetrap`: the thrown device's flight (the first leg from its spawn,
+    filled as Raze's), where it lies, when a cage within 0.3 m sets it off;
+  - `cage`: the zone with its radius (`RuntimeRadius`, 3.45 m when the
+    replay has none), 7.25 s unless it ends sooner;
+  - `camera`: the Spycam, where its pawn looks (a row when it turns by more
+    than 0.2° or after a second), when Cypher watches through it, and its
+    darts (each shot within 2.5 m of it, its tag 0 to 0.4 s after; on an
+    enemy when their path is within 1.5 m, then it rides them at the offset
+    it stuck);
+  - `hat`: thrown from Cypher's middle at 15 m/s, its pings at 3 s and
+    5 s, and at each ping every living enemy of Cypher's team where their
+    feet were.
+- **Cypher** (`cypher.js`): the page's draw and materials, unchanged: the
+  devices with their cyan lights, the beam (deep blue, the enemy's red), the
+  cage's walls (the static shell round the grey core, the circuit on the
+  floor, the glow, the sparks, the glitch before it folds; straight down a
+  ring at the cut), the device solid for 0.7 s and then in its stealth look,
+  the Spycam on the wall nearest it with its head turned to the look, its red
+  light and view cone while watched, the darts' beam and pings, the hat's
+  flight, light and sparks, and the enemy icons.
+- **The stage's kit** gains `nearestFace(p, reach, towards)` (the map's face
+  nearest a point, for the Spycam's wall) and `floorUnder(x, y, z)` (the
+  floor under a point, for the cage and the hat); the effects kit gains
+  `hasPool`, so Cypher adds the sparks' sheet only when Sova did not; Raze's
+  trail (`streamerBehind`) is passed to Cypher for the thrown cage.
+- **A pack without Cypher's** parts: his abilities keep their 2D symbols and
+  the console says so once.
+
+**Checked** on 2026-12-09, the same match. The shapes against the page's
+files: all 75 pair up (30 Trapwires, 14 cage throws, 7 cages, 21 Spycams,
+3 Neural Thefts), places within 0.008 m and turns within 0.05°, times equal
+(the hat's flight within 7 ms, the thrower within 0.10 m, the thrown cage
+within 0.15 m). Three differences come from the sampling, not the code: a
+Spycam's look can be up to 27° off in the middle of a fast turn (the
+bundle's pawn rows are 0.1 s apart, the page's finer), a dart's place on its
+enemy up to 0.34 m, the icons up to 0.49 m (the clocks 56 ms apart). One is
+meant: a Spycam the replay never closes stands to the round's end, as its 2D
+symbol does. In the dev server, the replay in 3D beside the page at the same
+camera, moments and settings (walls cut at 2.2 m): the Trapwire, the cage
+thrown, rising, up, from above, straight down and glitching, the Spycam
+watched, a dart's beam and ping, the hat flying and on the body, and the
+enemies at the ping: the same models, colours, sizes and places
+(`VAL-Master-Plays/screenshots/2026-12-09-cypher-app-vs-page.jpg`). Every
+Cypher shape of the saved matches (3,344 in 50 files) drawn every 40 ms
+over its life with a stand-in for the stage and the effects kit, tilted and
+straight down, with and without a wall or floor found: no throw, no
+position, size or colour that is not a number; no console errors in the dev
+server. `npm test` 784 pass, `tsc -b` clean, ESLint clean on the changed files.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
