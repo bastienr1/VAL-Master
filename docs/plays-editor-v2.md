@@ -2082,16 +2082,16 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze then Sova
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, then Clove
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
 them: the game's own models out of the abilities pack (§2.38), the effects
 round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
-the floor is not drawn; the 2D view is unchanged. Sova came second (at
-the end of this section); Clove's Ruse, Cypher and Reyna's Leer follow the
-same way; players at their heights are step A2.
+the floor is not drawn; the 2D view is unchanged. Sova came second and
+Clove's Ruse third (at the end of this section); Cypher and Reyna's Leer
+follow the same way; players at their heights are step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
   page exporter's Raze part, made from the bundle's own records, so the app
@@ -2201,6 +2201,50 @@ Sova shape drawn every 40 ms over its life, and the whole match every
 100 ms with every Raze and Sova shape up: no warnings. With the pack from
 before Sova, the console says Sova is not in it and Raze still draws.
 `npm test` 774 pass, `tsc -b` clean, ESLint clean on the changed files.
+
+**Clove's Ruse, the third** (2026-12-09, branch `feature/clove-3d`). The
+page's Ruse (passed 2026-12-08): the game's sphere (SMO_E_Smoke-Outer-100_SM
+from the pack, roles `stripes`, `pack` and `lut`, already in it since A3) with
+the Ruse prototype's shader, unchanged.
+
+- **Shapes** (`cloveShapes.ts`, pure, 5 tests). One `ruse` per smoke actor
+  (`GameObject_Smonk_NewSmoke_C`, or its `_PDS_C` child for one cast after
+  Clove's death): its centre at the actor's height, its `open` (the smoke's
+  clock starts there) and `close`, and `cast` (`alive` or `dead`). Its life
+  is the game's: 1.0 s coming in, 13.5 s up (5.5 s after death), 0.5 s
+  going. A Ruse cast after death has no owner in the replay: its Clove (a
+  player who owns a Ruse cast alive) is the one dead when it appears (died
+  this round, before it); when both are, the one whose E cast is nearest,
+  within 1.5 s. Over Bastien's 44 matches 226 of 253 such smokes have one
+  Clove dead then and 27 both; the nearest cast alone gets one wrong (in
+  2de69be2 round 1 the living Clove cast 0.15 s from the dead one's Ruse).
+  The page gives these no team and draws them in the ally's colours; here
+  they take their Clove's side.
+- **Clove** (`clove.js`): the page's `ruseState` (coming in as a small
+  growing ball, forming in from the top a little too big, up, going out in
+  wisps) and `ruseMaterial` (the cover from SMO_SmokeBombPack01 and the
+  pack's LUT, the scrolling stripes, the dark cover after death, the enemy's
+  red), drawn solid and cut where it is not yet there, with a twin in the
+  depth pre-pass cut the same way. Tilted, the ball is where the replay puts
+  it, 4.10 m across; straight down it lies flat on the map where the walls
+  are cut, as the 2D look, as on the page.
+- **The stage's kit** gains `tilt()` (0 straight down, 1 from 25° off),
+  `cutAt(x, y)` (the cut map's height under a point, from the pack's cut
+  grid, as the page's) and the slicer (`slice.raise()`, `whole()`, `all()`).
+- **A pack without Clove's** parts: her Ruse keeps its 2D symbol and the
+  console says so once, as for Sova.
+
+**Checked** on 2026-12-09, the same match. The shapes against the page's
+files: all 80 Ruses of the 18 rounds pair up, the worst 0.007 m off, each
+round's time offset the page's own (round 2 143 274 ms, round 4 340 484,
+round 6 552 761). In the dev server, the replay in 3D beside the page at the
+same camera, moments and settings (walls cut at 2.5 m, the town off): a Ruse
+coming in, forming, up and going out, the two up at once in round 1 at 74 s,
+and both straight down: the same sphere, stripes, colours, size and place.
+The one difference is meant: the after-death Ruse there is the enemy Clove's
+in the app and in ally colours on the page. No 2D Ruse symbol under the 3D
+one; Reyna's Leer keeps its 2D symbol until she comes. `npm test` 779 pass,
+`tsc -b` clean, ESLint clean on the changed files.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

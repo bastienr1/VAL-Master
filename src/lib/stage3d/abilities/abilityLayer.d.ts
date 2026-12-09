@@ -7,9 +7,10 @@ import type { OpenAbilityPack } from '../abilityPack'
 import type { StageLayer, StageLayerKit } from '../mapStage.js'
 import type { RazeShape } from './razeShapes'
 import type { SovaShape } from './sovaShapes'
+import type { CloveShape } from './cloveShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {
