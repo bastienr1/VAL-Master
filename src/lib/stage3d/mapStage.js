@@ -991,11 +991,56 @@ export async function createMapStage(canvas, pack, options = {}) {
     const h = cutField[row * GRID + col];
     return h > OUTSIDE / 2 ? h - OUTSIDE : h;
   }
+  // The map's own faces, for what a layer sets on them (Cypher's Spycam on its wall, his cage and hat on the
+  // floor): the page's nearestFace() and floorUnder(), a scan over the map's triangles (once per ability:
+  // the layer keeps the answer).
+  const facePos = geometry.attributes.position.array, faceIdx = geometry.index.array;
+  /** The face of the map nearest a point (within `reach` m): the point on it, its normal turned towards `towards`, and how far. */
+  function nearestFace(p, reach, towards) {
+    const tri = new THREE.Triangle(), q = new THREE.Vector3(), P = new THREE.Vector3(...p), n = new THREE.Vector3();
+    let best = null, bestD = reach;
+    for (let i = 0; i < faceIdx.length; i += 3) {
+      const a = faceIdx[i] * 3, b = faceIdx[i + 1] * 3, c = faceIdx[i + 2] * 3;
+      if (Math.min(facePos[a], facePos[b], facePos[c]) > p[0] + bestD || Math.max(facePos[a], facePos[b], facePos[c]) < p[0] - bestD) continue;
+      if (Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) > p[1] + bestD || Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) < p[1] - bestD) continue;
+      if (Math.min(facePos[a + 2], facePos[b + 2], facePos[c + 2]) > p[2] + bestD || Math.max(facePos[a + 2], facePos[b + 2], facePos[c + 2]) < p[2] - bestD) continue;
+      tri.a.fromArray(facePos, a); tri.b.fromArray(facePos, b); tri.c.fromArray(facePos, c);
+      tri.closestPointToPoint(P, q);
+      const d = q.distanceTo(P);
+      if (d < bestD) {
+        tri.getNormal(n);
+        const out = (towards[0] - q.x) * n.x + (towards[1] - q.y) * n.y + (towards[2] - q.z) * n.z;
+        bestD = d; best = { at: q.toArray(), n: out < 0 ? [-n.x, -n.y, -n.z] : n.toArray(), d };
+      }
+    }
+    return best;
+  }
+  /** The highest face of the map straight under (x, y), no higher than `z` and at most `depth` m below it, or null. */
+  function floorUnder(x, y, z, depth = 2) {
+    let best = null;
+    for (let i = 0; i < faceIdx.length; i += 3) {
+      const a = faceIdx[i] * 3, b = faceIdx[i + 1] * 3, c = faceIdx[i + 2] * 3;
+      if (Math.min(facePos[a], facePos[b], facePos[c]) > x || Math.max(facePos[a], facePos[b], facePos[c]) < x) continue;
+      if (Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) > y || Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) < y) continue;
+      if (Math.min(facePos[a + 2], facePos[b + 2], facePos[c + 2]) > z || Math.max(facePos[a + 2], facePos[b + 2], facePos[c + 2]) < z - depth) continue;
+      const ax = facePos[a], ay = facePos[a + 1], az = facePos[a + 2], bx = facePos[b], by = facePos[b + 1], bz = facePos[b + 2];
+      const cx = facePos[c], cy = facePos[c + 1], cz = facePos[c + 2];
+      const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(det) < 1e-9) continue;
+      const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det, w = 1 - u - v;
+      if (u < 0 || v < 0 || w < 0) continue;
+      const h = u * az + v * bz + w * cz;
+      if (h <= z && h >= z - depth && (best === null || h > best)) best = h;
+    }
+    return best;
+  }
   const layerKit = {
     scene, pre: aoScene, camera, renderer, sun: U.sun, untone, grown, floor: floorZ,
     sonar: wave => { if (sonarWaves.length < SONAR_WAVES) sonarWaves.push(wave); },
     // Straight down (tilt 0) the stage is the minimap: a Ruse lies flat on it there, as on the page.
     tilt: () => view.tilt, cutAt, slice,
+    // The map's faces, for what sits on them (Cypher's Spycam, cage and hat).
+    nearestFace, floorUnder,
   };
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {

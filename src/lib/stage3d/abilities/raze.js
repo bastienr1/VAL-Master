@@ -450,5 +450,7 @@ export function createRaze(fx, assets) {
       if (t < shape.from || t >= shape.until) return;
       draws[shape.kind]?.(shape, t, seedOf(`effect:${shape.effect}`));
     },
+    /** Her streamer behind a thrown thing, for the others' trails in the same look (Cypher's cage device). */
+    streamerBehind,
   };
 }

@@ -121,6 +121,13 @@ export interface StageLayerKit {
   cutAt(x: number, y: number): number
   /** The slicer: how high the walls are cut (m), and whether the whole map shows (from 9.95) or everything (10.45). */
   slice: { raise(): number; whole(): boolean; all(): boolean }
+  /**
+   * The map's face nearest a point within `reach` m: the point on it, its normal turned towards `towards`,
+   * and how far; null when none is that near. A scan over the map's triangles: keep the answer.
+   */
+  nearestFace(p: number[], reach: number, towards: number[]): { at: number[]; n: number[]; d: number } | null
+  /** The height of the highest face straight under (x, y), at most `z` and no more than `depth` m below it (default 2), or null. */
+  floorUnder(x: number, y: number, z: number, depth?: number): number | null
 }
 
 /** A 3D layer drawn with the map: updated each frame once the camera is placed, before the draw. */

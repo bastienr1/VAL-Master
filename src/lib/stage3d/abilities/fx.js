@@ -242,6 +242,8 @@ export function createFx(stage) {
   // ── The pools ──────────────────────────────────────────────────────────────
   /** A pool of meshes made by `make` (each mesh's userData holds its material's values). */
   function pool(key, make) { pools.set(key, { make, meshes: [], used: 0 }); }
+  /** Whether an agent has made the pool already (the sprite sheets the agents share). */
+  const hasPool = key => pools.has(key);
   /** A pool of one geometry and material, each mesh starting with `data()` in its userData. */
   function simplePool(key, geometry, material, data) {
     pool(key, () => { const m = new THREE.Mesh(geometry, material); Object.assign(m.userData, data()); return m; });
@@ -362,7 +364,7 @@ export function createFx(stage) {
   return {
     untone, untoneHeld, sun, grown: stage.grown, square, cylinder, sphere, eyeRight, eyeUp, eyeBack, eyeAt,
     modelMaterial, tintMaterial, overlay, spriteMaterial, glowMaterial, tintGlowMaterial,
-    pool, simplePool, modelPool, take, place, placeModel, putAway, begin,
+    pool, hasPool, simplePool, modelPool, take, place, placeModel, putAway, begin,
     screenAngle, facingSquare, sprite, glow, ball, arm, ribbon, keep, dispose,
   };
 }
