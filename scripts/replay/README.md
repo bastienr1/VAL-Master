@@ -76,6 +76,12 @@ Both commands start `scripts\replay\ingest.py` with the Python environment in
 A new game patch needs a vrfkit release that supports it. Until then `validate`
 reports transform failures and `ingest.py` skips that replay.
 
+Reducer 0.9.0 adds the data the 3D map needs: heights and pitch on every
+track row, each effect's height and turn, projectiles' real flight, and
+`allReveals` (every reveal with what showed it). Bundles built before it play
+as before; `npm run replay:ingest -- --all --force` and the linked replay
+folder bring every match up to date (docs/plays-editor-v2.md §2.37).
+
 A bundle is kept only if Gate 2 passes. One that fails is renamed
 `minimap.v1.json.gz.rejected`, which the app does not pick up.
 

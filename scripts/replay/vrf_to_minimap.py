@@ -25,6 +25,7 @@ import gzip
 import json
 import math
 import re
+import struct
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -35,7 +36,7 @@ import duckdb
 import _env
 
 SCHEMA = 1
-REDUCER_VERSION = "0.8.0"
+REDUCER_VERSION = "0.9.0"
 # 0.2.0: effects also hold the ability actors vrfkit's keyword filter leaves out (Sova's bolts,
 #        Raze's grenades, KAY/O's knife, Fade's prowlers...), with `kind` "other".
 # 0.3.0: effects may carry `points` (a wall's shape, point by point, timed) and `track` (a
@@ -47,6 +48,15 @@ REDUCER_VERSION = "0.8.0"
 # 0.7.0: `vitals`: by player, [t, health, armour] whenever either changes.
 # 0.8.0: `reveals`: by player, the [start, end] of every time a Recon Bolt's wave showed them to the
 #        other team.
+# 0.9.0: heights, for the 3D map. Player samples gain `z` and `pitch` at the end of each row, pawn
+#        samples too; every effect gains `z` and, when turned, `rot` (where its actor appeared); a
+#        projectile gains `flight` (every replicated sample, [t, x, y, z, vx, vy, vz]); and, where the
+#        game sends them: `radius` (a zone's), `pop` and `stuckRot` (where a thrown thing stuck or goes
+#        off, and its turn on what it stuck to), `possessed` (when a camera or drone was looked
+#        through), `target` (the player a dart stuck to), `lastHit` (when it last took damage).
+#        `allReveals`: by player, every [start, end, source] the game showed them to the other team
+#        (source "recon", "dart", "drone", "theft", "haunt", "cage", "trapwire", "self" for a blip at
+#        their own cast, or null); `reveals` stays the Recon Bolt's only.
 
 # Leaf prefixes of the actors an ability puts in the world; `Ability_` controllers and `Gun_` weapons
 # are not among them.
@@ -56,6 +66,19 @@ WALL_POINT_FIELDS = ("MulticastAddAnchor.Translation", "MulticastAddSmokeScreenP
                      "MulticastAddTunnelPoint.Translation")
 # Spacing of the kept samples of a projectile's or a pawn's movement.
 TRACK_MS = 100
+# What showed a player to the other team (0.9.0 `allReveals`), besides the Recon Bolt's wave.
+DART_TAG = "GumshoeTrackingDart"           # GameObject_RemovableObject_GumshoeTrackingDart: the dart on its enemy
+THEFT_HAT = "Gumshoe_X_InterrogateHat"     # Cypher's Neural Theft
+THEFT_REVEAL_MS = 8000                     # its two pings (1 s + 2 s, then 2 s later) and their reveals
+DRONE_DART = "Hunter_E_Drone_RevealDart"   # Sova's Owl Drone dart: ~0.8 s reveals while it is on its enemy
+HAUNT_EYE = "BountyHunter_E_LoSReveal"     # Fade's Haunt: the eye that shows what it sees
+CAGE_ZONE = "Zone_Gumshoe_Q_Cage"          # Cypher's Cyber Cage: an enemy inside as it goes up shows for 1 s
+CAGE_UP_MS = 500                           # how soon after the cage goes up such a reveal starts
+BLIP_MS = 200                              # a blip this short at the player's own cast (Chamber's Rendezvous)
+TRAPWIRE_ANCHOR = "TripWire_C"             # GameObject_Gumshoe_4_TripWire_C: one end of Cypher's Trapwire
+TRAPWIRE_END = "TripWire_SecondWire_C"     # its other end, set at the same moment by the same player
+TRAPWIRE_CM = 150                          # an enemy this near the wire's line, seen from above, tripped it
+TRAPWIRE_Z_CM = 300                        # and no further above or below the wire at that point
 MAPS_URL = "https://valorant-api.com/v1/maps"
 
 # Comp_AbilityStatisticsReplicator Slot values. Not documented anywhere; derived by lining casts
@@ -143,6 +166,52 @@ def parse_vec(text):
     if not text:
         return None
     return [float(part) for part in text.strip("()").split(",")]
+
+
+def signed_pitch(pitch):
+    """The game sends pitch as 0..360; looking up is positive, down negative."""
+    return round(((pitch or 0) + 180) % 360 - 180)
+
+
+def whole(value):
+    return None if value is None else round(value)
+
+
+def rep_movement(raw, count):
+    """FRepMovement's bits, for a row vrfkit leaves unread (Cypher's Cyber Cage in flight): 4 flag bits; the
+    location (a 7-bit header whose low 6 bits give the bits per component, then three two's-complement whole
+    numbers); the rotation (three of: a bit, then a byte if it is set); the velocity, as the location. Checked
+    on 2de69be2 against the rows vrfkit reads: 3987 of 4000 agree, the rest are a scaled kind not needed here.
+    None when the bits are not that."""
+    data, pos = bytes(raw or b""), [0]
+
+    def bits(k):
+        value = 0
+        for i in range(k):
+            if pos[0] >= count:
+                raise EOFError
+            value |= ((data[pos[0] >> 3] >> (pos[0] & 7)) & 1) << i
+            pos[0] += 1
+        return value
+
+    def vector():
+        n = bits(7) & 63
+        if n == 0:
+            raise ValueError("full floats")
+        return [v - (1 << n) if v >= 1 << (n - 1) else v for v in (bits(n), bits(n), bits(n))]
+
+    try:
+        bits(4)
+        location = vector()
+        for _ in range(3):
+            if bits(1):
+                bits(8)
+        velocity = vector()
+    except (EOFError, ValueError, IndexError, TypeError):
+        return None
+    if pos[0] != count:
+        return None
+    return {"location": dict(zip("xyz", location)), "linear_velocity": dict(zip("xyz", velocity))}
 
 
 class Timeline:
@@ -527,22 +596,25 @@ def main():
     alive = {s: Timeline(changes) for s, changes in life_changes.items()}
 
     # ---- tracks ---------------------------------------------------------------------------
+    # 0.9.0: each row ends with the height (cm, the capsule's middle) and the pitch (degrees, up positive).
+    # The height and pitch also break ties, so the same replay always gives the same file.
     samples = con.execute(f"""
-        select character_net_guid, time_ms, pos_x, pos_y, yaw from (
+        select character_net_guid, time_ms, pos_x, pos_y, yaw, pos_z, pitch from (
             select *, row_number() over (
                 partition by character_net_guid, time_ms // {step}
-                order by time_ms, packet_id, pos_x, pos_y, yaw) as rn
+                order by time_ms, packet_id, pos_x, pos_y, yaw, pos_z, pitch) as rn
             from movement where {live_position})
         where rn = 1 order by character_net_guid, time_ms""").fetchall()
     by_player = {s: [] for s in subjects}
     pawn_samples = {}
-    for guid, t, x, y, yaw in samples:
+    for guid, t, x, y, yaw, z, pitch in samples:
         subject = subject_of.get(guid)
         if subject:
-            by_player[subject].append(
-                [t, round(x), round(y), round(yaw) % 360, alive[subject].at(t, 1), equipped[subject].at(t)])
+            by_player[subject].append([t, round(x), round(y), round(yaw) % 360, alive[subject].at(t, 1),
+                                       equipped[subject].at(t), whole(z), signed_pitch(pitch)])
         else:
-            pawn_samples.setdefault(guid, []).append([t, round(x), round(y), round(yaw) % 360])
+            pawn_samples.setdefault(guid, []).append(
+                [t, round(x), round(y), round(yaw) % 360, whole(z), signed_pitch(pitch)])
 
     for rows in by_player.values():  # a reconnected player's bodies follow one another in time
         rows.sort(key=lambda row: row[0])
@@ -931,9 +1003,118 @@ def main():
         if len(effect.get("track", [])) < 2:
             effect["track"] = [[effect["start"], effect["x"], effect["y"]], [t, round(vec[0]), round(vec[1])]]
             track_rows += 2
+    # 0.9.0, for the 3D map: how high each effect is, and what a thrown thing really did.
+    effect_guids = ",".join(str(g) for g in by_guid) or "0"
+    spawned = {}
+    for guid, t, z, pitch, yaw, roll in con.execute(f"""
+            select actor_net_guid, time_ms, spawn_z, spawn_pitch, spawn_yaw, spawn_roll from actors
+            where event = 'open' and spawn_z is not null and actor_net_guid in ({effect_guids})
+            order by actor_net_guid, time_ms""").fetchall():
+        spawned.setdefault(guid, []).append((t, z, pitch, yaw, roll))
+    raised = 0
+    for effect in effects:
+        rows = spawned.get(effect["_guid"])
+        if not rows:
+            continue
+        _, z, pitch, yaw, roll = min(rows, key=lambda row: abs(row[0] - effect["start"]))
+        effect["z"] = round(z)
+        turn = [round(v or 0, 1) for v in (pitch, yaw, roll)]
+        if any(turn):
+            effect["rot"] = turn
+        raised += 1
+
+    # `flight`: every replicated sample of a projectile, with its velocity, so the 3D map can draw its
+    # arc and bounces. vrfkit leaves some classes' rows unread (Cypher's Cyber Cage); their bits are read here.
+    thrown = [g for g, rows in by_guid.items() if any(r["cls"].lower().startswith("projectile_") for r in rows)]
+    flight_rows = 0
+    if thrown:
+        for guid, t, value, raw, count in con.execute(f"""
+                select actor_net_guid, time_ms, value_str, raw_bits, bit_count from fields
+                where field_name = 'ReplicatedMovement' and actor_net_guid in ({",".join(str(g) for g in thrown)})
+                order by time_ms, packet_id""").fetchall():
+            effect = owning(guid, t)
+            if effect is None:
+                continue
+            moved = json.loads(value) if value else rep_movement(raw, count)
+            loc, vel = (moved or {}).get("location"), (moved or {}).get("linear_velocity")
+            if not loc or not vel or None in (loc.get("x"), loc.get("y"), loc.get("z")):
+                continue
+            row = [t, round(loc["x"]), round(loc["y"]), round(loc["z"]),
+                   round(vel.get("x") or 0), round(vel.get("y") or 0), round(vel.get("z") or 0)]
+            flight = effect.setdefault("flight", [])
+            if flight and flight[-1][0] == t:
+                flight[-1] = row  # two in one instant: the later one wins
+            else:
+                flight.append(row)
+                flight_rows += 1
+
+    # Where a thrown thing stuck or goes off (the game's explode indicator), and its turn on what it stuck to.
+    for guid, t, name, value in con.execute(f"""
+            select actor_net_guid, time_ms, field_name, value_str from fields
+            where field_name in ('MulticastTriggerExplodeIndicator.IndicatorLocation', 'RotationOffset')
+              and value_str is not null and actor_net_guid in ({effect_guids})
+            order by time_ms, packet_id""").fetchall():
+        effect = owning(guid, t)
+        nums = [float(x) for x in value.replace("rot(", "").strip("()").split(",") if x.strip()]
+        if effect is None or len(nums) != 3:
+            continue
+        if name == "RotationOffset":
+            effect.setdefault("stuckRot", [round(v, 1) for v in nums])
+        else:
+            effect.setdefault("pop", [t, round(nums[0]), round(nums[1]), round(nums[2])])
+
+    # A zone's radius (Cypher's cage: RuntimeRadius, cm), sent as a float vrfkit may leave unread.
+    for guid, t, raw, as_float in con.execute(f"""
+            select actor_net_guid, time_ms, raw_bits, value_f64 from fields
+            where field_name = 'RuntimeRadius' and actor_net_guid in ({effect_guids})
+            order by time_ms, packet_id""").fetchall():
+        effect = owning(guid, t)
+        if effect is None or "radius" in effect:
+            continue
+        if as_float is None and raw is not None and len(bytes(raw)) >= 4:
+            as_float = struct.unpack("<f", bytes(raw)[:4])[0]
+        if as_float:
+            effect["radius"] = round(as_float)
+
+    # When a camera or a drone was looked through, [from, to] (to null while still on).
+    for guid, t, on in con.execute(f"""
+            select actor_net_guid, time_ms, value_bool from fields
+            where field_name = 'Possessed' and value_bool is not null and actor_net_guid in ({effect_guids})
+            order by time_ms, packet_id""").fetchall():
+        effect = owning(guid, t)
+        if effect is None:
+            continue
+        spans = effect.setdefault("possessed", [])
+        if on and (not spans or spans[-1][1] is not None):
+            spans.append([t, None])
+        elif not on and spans and spans[-1][1] is None:
+            spans[-1][1] = t
+    for effect in effects:
+        if effect.get("possessed") == []:
+            del effect["possessed"]
+
+    # The player a dart stuck to (Cypher's Spycam), and when a thing last took damage (a Boom Bot shot
+    # down, or one that ran out).
+    for guid, t, target in con.execute(f"""
+            select actor_net_guid, time_ms, value_i64 from fields
+            where field_name = 'Target' and value_i64 > 0 and actor_net_guid in ({effect_guids})
+            order by time_ms, packet_id""").fetchall():
+        effect = owning(guid, t)
+        if effect is not None and "target" not in effect and subject_of.get(target):
+            effect["target"] = subject_of[target]
+    for guid, t in con.execute(f"""
+            select actor_net_guid, max(time_ms) from fields
+            where field_name = 'MulticastNotifyDamage_Point.bAliveAfterDamage' and actor_net_guid in ({effect_guids})
+            group by 1""").fetchall():
+        for effect in by_guid.get(guid, ()):
+            if effect["start"] <= t and (effect["end"] is None or t <= effect["end"] + 50):
+                effect["lastHit"] = t
+
     for effect in effects:
         del effect["_guid"]
     warnings.append(f"{point_rows} wall point(s), {track_rows} track sample(s) on effects")
+    warnings.append(f"3D: {raised} of {len(effects)} effect(s) with a height, {flight_rows} flight sample(s) "
+                    f"on {sum(1 for e in effects if e.get('flight'))} projectile(s)")
     carrier_path = derived / "spike_carrier.parquet"
     if carrier_path.exists():
         for start, end, subject in con.execute(f"""
@@ -1054,6 +1235,7 @@ def main():
 
     pings = [e for e in effects if e["cls"] == SONAR_PING and e["owner"] in team_by_subject]
     shown, opened, reveals, lists, unread = {}, {}, {}, {}, 0
+    all_reveals = {}  # 0.9.0: every window, whatever showed it
     for t, guid, raw in con.execute("""
             select time_ms, actor_net_guid, raw_bits from fields
             where field_name = 'VisibleCharacterOverrides' order by time_ms, packet_id""").fetchall():
@@ -1072,7 +1254,11 @@ def main():
             opened[(side, subject)] = t
         for subject in before - now:
             start = opened.pop((side, subject), None)
-            where = place(subject, start) if start is not None else None
+            if start is None:
+                continue
+            window = [start, t, None]
+            all_reveals.setdefault(subject, []).append(window)
+            where = place(subject, start)
             if where is None:
                 continue
             for ping in pings:
@@ -1081,12 +1267,96 @@ def main():
                 distance = math.hypot(where[0] - ping["x"], where[1] - ping["y"])
                 if distance <= SONAR_RADIUS_CM + 200 and abs(start - ping["start"] - distance / SONAR_CM_PER_MS) <= SONAR_LAG_MS:
                     reveals.setdefault(subject, []).append([start, min(t, start + SONAR_REVEAL_MAX_MS)])
+                    window[2] = "recon"
                     break
         shown[side] = now
     for windows in reveals.values():
         windows.sort()
     warnings.append(f"{sum(len(w) for w in reveals.values())} Recon Bolt reveal(s) from {len(pings)} wave(s)"
                     + (f"; {unread} vision update(s) not read" if unread else ""))
+
+    # What showed the rest: a Spycam dart or an Owl Drone dart on that player, a Neural Theft or a
+    # Haunt eye of the other team, a Cyber Cage of the other team going up around them, a Trapwire of
+    # the other team they crossed, or a blip at their own cast (Chamber's Rendezvous). What none of
+    # these explains stays null.
+    def on(effect, start):
+        return effect["start"] - 300 <= start <= (effect["end"] if effect["end"] is not None else math.inf)
+
+    # A Trapwire is two actors, one at each end of the wire. Across the 82 matches of 2026-12-09 a
+    # trip's reveal (about 1 s) starts with the player within 1.5 m of the wire's line (199 of them;
+    # the next nearest was 3.5 m off), so the player's samples from half a second before the reveal
+    # to just after it are measured against every live wire of the other team.
+    wire_ends = [e for e in effects if "Gumshoe" in e["cls"] and e["cls"].endswith(TRAPWIRE_END)]
+    wires = []
+    for anchor in effects:
+        if "Gumshoe" not in anchor["cls"] or not anchor["cls"].endswith(TRAPWIRE_ANCHOR) \
+                or anchor["owner"] not in team_by_subject:
+            continue
+        other = next((e for e in wire_ends
+                      if e["owner"] == anchor["owner"] and abs(e["start"] - anchor["start"]) <= 100), None)
+        if other is not None:
+            wires.append((anchor, other))
+
+    def tripped(subject, side, start):
+        rows = by_player.get(subject) or []
+        times = [row[0] for row in rows]
+        near = rows[max(0, bisect.bisect_left(times, start - 500) - 1):bisect.bisect_right(times, start + 300)]
+        for a, b in wires:
+            if team_by_subject[a["owner"]] == side \
+                    or not a["start"] <= start <= (a["end"] if a["end"] is not None else math.inf) + 300:
+                continue
+            dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+            length = dx * dx + dy * dy
+            for row in near:
+                u = 0 if length == 0 else max(0, min(1, ((row[1] - a["x"]) * dx + (row[2] - a["y"]) * dy) / length))
+                if math.hypot(row[1] - a["x"] - u * dx, row[2] - a["y"] - u * dy) > TRAPWIRE_CM:
+                    continue
+                if len(row) > 6 and row[6] is not None and a.get("z") is not None and b.get("z") is not None \
+                        and abs(row[6] - (a["z"] + u * (b["z"] - a["z"]))) > TRAPWIRE_Z_CM:
+                    continue
+                return True
+        return False
+
+    darts = [e for e in effects if DART_TAG in e["cls"] and e.get("target")]
+    drones = [e for e in effects if DRONE_DART in e["cls"] and e.get("target")]
+    hats = [e for e in effects if THEFT_HAT in e["cls"] and e["owner"] in team_by_subject]
+    eyes = [e for e in effects if HAUNT_EYE in e["cls"] and e["owner"] in team_by_subject]
+    cages = [e for e in effects if CAGE_ZONE in e["cls"] and e["owner"] in team_by_subject]
+    own_casts = {}
+    for cast in casts:
+        own_casts.setdefault(cast["player"], []).append(cast["t"])
+    for subject, windows in all_reveals.items():
+        side = team_by_subject.get(subject)
+        for window in windows:
+            start, end = window[0], window[1]
+            if window[2]:
+                continue
+            where = place(subject, start)
+            if any(d["target"] == subject and on(d, start) for d in darts):
+                window[2] = "dart"
+            elif any(d["target"] == subject and on(d, start) for d in drones):
+                window[2] = "drone"
+            elif any(team_by_subject[h["owner"]] != side and h["start"] <= start <= h["start"] + THEFT_REVEAL_MS
+                     for h in hats):
+                window[2] = "theft"
+            elif any(team_by_subject[e["owner"]] != side and on(e, start) for e in eyes):
+                window[2] = "haunt"
+            elif where is not None and any(
+                    team_by_subject[c["owner"]] != side and c["start"] <= start <= c["start"] + CAGE_UP_MS
+                    and math.hypot(where[0] - c["x"], where[1] - c["y"]) <= (c.get("radius") or 0) + 50
+                    for c in cages):
+                window[2] = "cage"
+            elif end - start <= BLIP_MS and any(-300 <= t - start <= 1300 for t in own_casts.get(subject, ())):
+                window[2] = "self"
+            elif tripped(subject, side, start):  # after "self": a trip's reveal lasts about 1 s
+                window[2] = "trapwire"
+        windows.sort(key=lambda w: (w[0], w[1]))
+    by_source = {}
+    for windows in all_reveals.values():
+        for window in windows:
+            by_source[window[2] or "other"] = by_source.get(window[2] or "other", 0) + 1
+    warnings.append(f"{sum(by_source.values())} reveal(s) in all: "
+                    + ", ".join(f"{n} {source}" for source, n in sorted(by_source.items())))
 
     # ---- write ----------------------------------------------------------------------------
     bundle = {
@@ -1096,16 +1366,17 @@ def main():
         "players": players,
         "rounds": rounds,
         "weapons": weapons,
-        "tracks": {"hz": args.hz, "fields": ["t", "x", "y", "yaw", "alive", "weapon"], "byPlayer": by_player},
+        "tracks": {"hz": args.hz, "fields": ["t", "x", "y", "yaw", "alive", "weapon", "z", "pitch"], "byPlayer": by_player},
         "kills": kills,
         "casts": casts,
         "effects": effects,
         "spike": {"carriers": carriers, "plants": spike_plants, "defuses": spike_defuses},
-        "pawns": {"fields": ["t", "x", "y", "yaw"], "items": pawns},
+        "pawns": {"fields": ["t", "x", "y", "yaw", "z", "pitch"], "items": pawns},
         "kits": kits,
         "vitals": vitals,
         "blinds": blinds,
         "reveals": reveals,
+        "allReveals": all_reveals,
     }
     raw = json.dumps(bundle, separators=(",", ":")).encode("utf-8")
     bundle_path = out_dir / f"minimap.v{SCHEMA}.json.gz"
