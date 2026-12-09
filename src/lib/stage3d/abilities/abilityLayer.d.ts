@@ -6,16 +6,22 @@
 import type { OpenAbilityPack } from '../abilityPack'
 import type { StageLayer, StageLayerKit } from '../mapStage.js'
 import type { RazeShape } from './razeShapes'
+import type { SovaShape } from './sovaShapes'
+
+/** A shape the layer draws: one of an agent's abilities. */
+export type AbilityShape = RazeShape | SovaShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {
+  /** The shapes' kinds this pack can draw (an older pack lacks the agents added after it). */
+  kinds: ReadonlySet<AbilityShape['kind']>
   dispose(): void
 }
 
 /** What the layer draws this frame: the replay's time (ms) and the shapes to look at then. */
 export interface LayerFrame {
   t: number
-  shapes: readonly RazeShape[]
+  shapes: readonly AbilityShape[]
 }
 
 export function loadLayerAssets(pack: OpenAbilityPack): Promise<LayerAssets>

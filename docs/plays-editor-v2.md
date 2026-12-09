@@ -2001,6 +2001,18 @@ million track rows (and 95 pawn rows) could take the other sample, up to
 the same way: 43 replaced, 2cb1e56e byte for byte unchanged. All 47 rows
 and stored files equal the local files.
 
+**Reducer 0.9.1** (2026-12-09, for Sova in §2.39). A cast of Hunter's Fury
+gains `shots`: each shot's `[charge, fire]` (ms). The laser
+(`Ability_Hunter_X_LaserMulti`, its instigator Sova's body) steps through
+`CurrentState` as it is used; a shot charges exactly 1.0 s and then fires,
+so the state followed by another one 1.0 s later most often is the charge,
+and the states it holds as a round starts are its idle ones. Read the same
+way as the 3D page's exporter: on 2de69be2 the three casts give the page's
+nine shots to the millisecond (rounds 5, 7 and 10). Other casts are
+unchanged, and a bundle before 0.9.1 simply draws no Hunter's Fury in 3D.
+Not rebuilt yet: the saved matches are still 0.9.0 until a rebuild and
+re-attach on Bastien's OK.
+
 ### 2.38 The abilities pack: the game's ability models on the device
 
 Step A3 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. The
@@ -2064,16 +2076,16 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze first
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze then Sova
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
 them: the game's own models out of the abilities pack (§2.38), the effects
 round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
-the floor is not drawn; the 2D view is unchanged. Clove's Ruse, Cypher,
-Sova's Shock Bolt and Reyna's Leer follow the same way; players at their
-heights are step A2.
+the floor is not drawn; the 2D view is unchanged. Sova came second (at
+the end of this section); Clove's Ruse, Cypher and Reyna's Leer follow the
+same way; players at their heights are step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
   page exporter's Raze part, made from the bundle's own records, so the app
@@ -2129,6 +2141,60 @@ seeds). Raze's ability badges are off the floor in 3D at six moments of four
 rounds and back in 2D. The first Paint Shell adds no stall to the frame
 time (measured with the browser pane hidden). `npm test` 769 pass,
 `tsc -b` clean, ESLint clean on the changed files.
+
+**Sova, the second agent** (2026-12-09, branch `feature/sova-3d`). His
+four abilities come the same way: the page's draw code, its numbers
+unchanged, over shapes made from the bundle.
+
+- **Shapes** (`sovaShapes.ts`, pure, 5 tests). Shock Bolt (`bolt`): its
+  flight filled every 10 ms with its bounces (where the two arcs meet,
+  `fillFlight` now hands them out), to its blast's spot. Recon Bolt
+  (`recon`): its flight with its bounces, where it stuck and which way out
+  of the surface (the SonarBolt's turn, its +X), each ping from the
+  SonarPing objects. Owl Drone (`drone`): the pawn's samples for its path
+  and where Sova looks through it (yaw, signed pitch), how it ended
+  (destroyed or ran out), and its dart: matched by time while the drone
+  flies, left out on the drone's own side, riding the enemy's track when it
+  stuck within 1.5 m of it, with its two pings. Hunter's Fury (`fury`): the
+  cast's `shots` (reducer 0.9.1, §2.37), with Sova's eyes 0.69 m above his
+  track's middle and his aim within 200 ms; it has no effect of its own, so
+  its `effect` is minus one minus its cast's index, a key only. Each shape
+  has a `side`, the owner's team in the bundle.
+- **Sova** (`sova.js`): the page's Shock Bolt, Recon Bolt, Owl Drone with
+  its dart, and Hunter's Fury with its charge, telegraph and beam; the
+  enemy's in the game's FOE colours.
+- **The Recon wave on the map** (`mapStage.js`, `kit.sonar(wave)`): the map's
+  own shader draws each wave where it cuts walls and floors, with the grid
+  scrolling over the surfaces it passed, up to three at once. It is
+  brighter where the bolt sees: a distance cube (768 a side, half float)
+  rendered from the bolt with the map's geometry, kept per bolt. The layer
+  hands the waves each frame; the stage applies them after the layers.
+- **The effects kit** gains a cylinder and a sphere, a glowing ball, the
+  Shock Bolt's lightning arms, and ribbons (a trail, a beam) that each own
+  their geometry.
+- **A pack from before Sova**: `loadLayerAssets` loads Raze's parts (needed)
+  and Sova's (optional) on their own and says which kinds it can draw
+  (`kinds`). Without Sova's, his abilities keep their 2D symbols and the
+  console says so once; Raze draws as before. `MapStage3D` hands the kinds
+  up (`onAbilities`), and `PlayDesigner` takes off the floor only the
+  symbols of kinds the layer draws.
+
+**Checked** on 2026-12-09, the same match. The shapes against the page's
+files: all 68 (19 Shock Bolts, 39 Recon Bolts, 7 Owl Drones, 3 Hunter's
+Fury), the worst 0.007 m off for a Recon Bolt where it stuck and 0.25 m
+along its flight, 0.22 m along a Shock Bolt's flight, 0.08 m along a
+drone's path with its look within 6.7° (yaw) and 1.1° (pitch), 0.004 m for
+a dart, a Fury's shots to the millisecond, its eyes within 0.14 m and its
+aim within 0.9°. In the dev server with the 0.9.1 file (given to the tab
+only, nothing stored), the replay in 3D beside the page at the same camera
+and moments (12 shots): the Recon Bolt in flight, stuck, its enemy red wave
+over the roofs and walls and an ally's blue one; the drone flying, close
+and its dart; the Fury's charge, an enemy beam and an ally's; the Shock
+Bolt in flight and its blast: the same models, places and colours. Every
+Sova shape drawn every 40 ms over its life, and the whole match every
+100 ms with every Raze and Sova shape up: no warnings. With the pack from
+before Sova, the console says Sova is not in it and Raze still draws.
+`npm test` 774 pass, `tsc -b` clean, ESLint clean on the changed files.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

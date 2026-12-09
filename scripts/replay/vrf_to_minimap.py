@@ -36,7 +36,7 @@ import duckdb
 import _env
 
 SCHEMA = 1
-REDUCER_VERSION = "0.9.0"
+REDUCER_VERSION = "0.9.1"
 # 0.2.0: effects also hold the ability actors vrfkit's keyword filter leaves out (Sova's bolts,
 #        Raze's grenades, KAY/O's knife, Fade's prowlers...), with `kind` "other".
 # 0.3.0: effects may carry `points` (a wall's shape, point by point, timed) and `track` (a
@@ -57,6 +57,8 @@ REDUCER_VERSION = "0.9.0"
 #        `allReveals`: by player, every [start, end, source] the game showed them to the other team
 #        (source "recon", "dart", "drone", "theft", "haunt", "cage", "trapwire", "self" for a blip at
 #        their own cast, or null); `reveals` stays the Recon Bolt's only.
+# 0.9.1: a cast of Sova's Hunter's Fury gains `shots`: each shot's [charge, fire] (ms), from the
+#        laser's states, so the 3D map can draw each beam.
 
 # Leaf prefixes of the actors an ability puts in the world; `Ability_` controllers and `Gun_` weapons
 # are not among them.
@@ -66,6 +68,9 @@ WALL_POINT_FIELDS = ("MulticastAddAnchor.Translation", "MulticastAddSmokeScreenP
                      "MulticastAddTunnelPoint.Translation")
 # Spacing of the kept samples of a projectile's or a pawn's movement.
 TRACK_MS = 100
+# Hunter's Fury (0.9.1 cast `shots`): the laser that fires it, and how long a shot charges (its TimerLength).
+FURY_LASER = "Ability_Hunter_X_LaserMulti"
+FURY_CHARGE_MS = 1000
 # What showed a player to the other team (0.9.0 `allReveals`), besides the Recon Bolt's wave.
 DART_TAG = "GumshoeTrackingDart"           # GameObject_RemovableObject_GumshoeTrackingDart: the dart on its enemy
 THEFT_HAT = "Gumshoe_X_InterrogateHat"     # Cypher's Neural Theft
@@ -722,6 +727,51 @@ def main():
             pending[member] = parse_vec(v_str)
     flush()
     casts.sort(key=lambda c: c["t"])
+
+    # 0.9.1, for the 3D map: each shot of Sova's Hunter's Fury, [charge, fire] on its cast. The laser
+    # (Ability_Hunter_X_LaserMulti, its Instigator Sova's body) steps through CurrentState as it is
+    # used: a shot charges exactly 1.0 s and fires, so the state followed by another 1.0 s later most
+    # often is the charge. Its idle states are the ones it holds as a round starts. The 3D page's
+    # exporter (export_abilities3d.py, "fury") reads it the same way.
+    lasers = {}
+    for guid, in con.execute(f"""
+            select distinct actor_net_guid from actors where class_path like '%{FURY_LASER}%'""").fetchall():
+        subject = subject_of.get(instigator.get(guid))
+        if subject:
+            lasers.setdefault(subject, []).append(guid)
+    fury_casts = [c for c in casts if c["slot"] == "X" and c["player"] in lasers]
+    if fury_casts:
+        laser_states = {}
+        for guid, t, value in con.execute(f"""
+                select actor_net_guid, time_ms, value_i64 from fields
+                where field_name = 'CurrentState' and value_i64 is not null
+                  and actor_net_guid in ({",".join(str(g) for gs in lasers.values() for g in gs)})
+                order by time_ms, packet_id""").fetchall():
+            laser_states.setdefault(guid, []).append((t, value))
+        for cast in fury_casts:
+            best = None
+            for guid in lasers[cast["player"]]:
+                rows = laser_states.get(guid, [])
+                idle = {v for t, v in rows if any(abs(t - s) <= 5 for s in buy_starts)} | {0}
+                use = [(t, v) for t, v in rows if cast["t"] - 1500 <= t <= cast["t"] + 15000]
+                begin = next((i for i, (t, v) in enumerate(use) if v not in idle), None)
+                if begin is None or (best and abs(use[begin][0] - cast["t"]) >= abs(best[0][0] - cast["t"])):
+                    continue
+                end = next((i for i in range(begin, len(use)) if use[i][1] in idle), len(use))
+                best = use[begin:end]
+            if not best or abs(best[0][0] - cast["t"]) > 1500:
+                continue
+            times = sorted({t for t, _ in best})
+            after = {}
+            for t, value in best:
+                later = next((u for u in times if u > t), None)
+                if later is not None and abs(later - t - FURY_CHARGE_MS) <= 40:
+                    after.setdefault(value, []).append([t, later])
+            if after:
+                charge = max(after, key=lambda v: (len(after[v]), -after[v][0][0]))
+                cast["shots"] = after[charge]
+        shot = sum(1 for c in fury_casts if c.get("shots"))
+        warnings.append(f"Hunter's Fury: shots read for {shot} of {len(fury_casts)} cast(s)")
 
     # ---- vitals ---------------------------------------------------------------------------
     # Health and armour over time, from the game's own results. Every damage, heal, decay and

@@ -27,6 +27,7 @@ import { stage3dSupported, useHasMapPack } from '../hooks/useMapPack'
 import DimSwitch from '../components/play/DimSwitch'
 import type { FloorLayer } from '../lib/stage3d/floorLayer'
 import { razeShapes } from '../lib/stage3d/abilities/razeShapes'
+import { sovaShapes } from '../lib/stage3d/abilities/sovaShapes'
 import { parseCanvasSizes, type CanvasSizes } from '../lib/canvasSizes'
 import { CANVAS_SKINS, canvasSkin, nextCanvasSkin, type CanvasSkinId } from '../lib/canvasSkins'
 import type { GameAgent } from '../lib/gameContent'
@@ -785,16 +786,23 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const { cones: coneLayer, trails: trailLayer, utility: utilityLayer, pawns: pawnLayer } = layers
   // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.35).
   const sight = useSightGrid(replay ? gameMap : null)
-  // The replay's abilities the 3D stage draws with the game's models (§2.39): Raze's for now. Shown by
-  // the same layers as their 2D symbols; while the stage draws them, their symbols stay off the floor.
-  const [abilities3dOn, setAbilities3dOn] = useState(false)
-  const shapes3d = useMemo(() => (replay ? razeShapes(replay.bundle) : null), [replay])
+  // The replay's abilities the 3D stage draws with the game's models (§2.39): Raze's and Sova's. Shown by
+  // the same layers as their 2D symbols; while the stage draws them (their kinds are in the pack on this
+  // device), their symbols stay off the floor.
+  const [kinds3d, setKinds3d] = useState<ReadonlySet<string> | null>(null)
+  const shapes3d = useMemo(
+    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
+    [replay],
+  )
   const drawn3d = useMemo(() => {
-    if (!replay || !shapes3d || !show3d || !abilities3dOn) return null
+    if (!replay || !shapes3d || !show3d || !kinds3d) return null
     const drawn = new Set<string>()
-    for (const shape of shapes3d) for (const index of shape.effects) drawn.add(replay.ids.forEffect(index))
+    for (const shape of shapes3d) {
+      if (!kinds3d.has(shape.kind)) continue
+      for (const index of shape.effects) drawn.add(replay.ids.forEffect(index))
+    }
     return drawn
-  }, [replay, shapes3d, show3d, abilities3dOn])
+  }, [replay, shapes3d, show3d, kinds3d])
   const layerShows = useCallback((id: string) => (pawnIds?.has(id) ? pawnLayer : utilityLayer), [pawnIds, pawnLayer, utilityLayer])
   const abilities3d = useMemo(
     () =>
@@ -1955,7 +1963,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                     onLeave={() => chooseDim('2d')}
                     theatre={theatre}
                     abilities={inReplay ? abilities3d : null}
-                    onAbilities={setAbilities3dOn}
+                    onAbilities={setKinds3d}
                   />
                 </Suspense>
               )}
