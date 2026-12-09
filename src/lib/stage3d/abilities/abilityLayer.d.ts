@@ -9,9 +9,10 @@ import type { RazeShape } from './razeShapes'
 import type { SovaShape } from './sovaShapes'
 import type { CloveShape } from './cloveShapes'
 import type { CypherShape } from './cypherShapes'
+import type { ReynaShape } from './reynaShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

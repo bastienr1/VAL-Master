@@ -2082,7 +2082,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, then Cypher
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, then Reyna
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2090,8 +2090,9 @@ them: the game's own models out of the abilities pack (§2.38), the effects
 round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
-Ruse third and Cypher fourth (at the end of this section); Reyna's Leer
-follows the same way; players at their heights are step A2.
+Ruse third, Cypher fourth and Reyna's Leer fifth (at the end of this
+section); each next agent follows the same way; players at their heights are
+step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
   page exporter's Raze part, made from the bundle's own records, so the app
@@ -2306,6 +2307,43 @@ over its life with a stand-in for the stage and the effects kit, tilted and
 straight down, with and without a wall or floor found: no throw, no
 position, size or colour that is not a number; no console errors in the dev
 server. `npm test` 784 pass, `tsc -b` clean, ESLint clean on the changed files.
+
+**Reyna's Leer, the fifth** (2026-12-09, branch `feature/reyna-3d`). The
+page's Leer (passed 2026-12-08): the game's eye (`leer-eyeglobe`) and its
+textures (roles `tear`, `tar90`), all in the pack since A3.
+
+- **Shapes** (`reynaShapes.ts`, pure, 5 tests), the page exporter's `leer`
+  from the bundle's own records: the eye's flight
+  (`Projectile_Vampire_4_NearsightAoE_C`: a cubic through its spawn and each
+  sample with their velocities, every 10 ms, no gravity, ending still where it
+  hangs), then where it hangs and from when to when (its
+  `GameObject_Vampire_4_NearsightAOE_Source_C`, the same Reyna's, born within
+  30 ms of the eye's end). Without a source it hangs where the flight ended for
+  the game's 2 s. The eye looks the same to both teams, so a Leer has no side.
+- **Reyna** (`reyna.js`): the page's draw and eye material, unchanged: thrown,
+  the small eye with its glow and the tar behind it; born, the two swirls
+  closing in, the flashes and the shockwave, the eye swelling in and staring
+  at the camera, pulsing; gone, two dark poofs and a pink flash. The effect
+  runs at 1.75 times the game's clock, as on the page. The tar and swirls are
+  Raze's streamer (`streamerBehind` and the `streamer` pool), the poofs her
+  `puff` pool: Raze is always there when the pack is used.
+- **A pack without Reyna's** parts: Leer keeps its 2D symbol and the console
+  says so once.
+
+**Checked** on 2026-12-09, the same match. The shapes against the page's
+files: all 25 Leers pair up, hanging within 0.008 m of the page with the same
+open and close times; the flights within 0.016 m wherever both have a point
+(each file starts its 10 ms grid on its own clock, so the first point can be
+up to 9 ms apart). In the dev server, the replay in 3D beside the page at the
+same camera, moments and settings (walls cut at 2.2 m, round 1): the throw,
+the swirls, the second flash and shockwave, the eye from the side and from
+above, and its death: the same eye, colours, sizes and places; the swirls'
+starting angle and the poofs' turn are random on each side
+(`VAL-Master-Plays/screenshots/2026-12-09-reyna-app-vs-page.jpg`). Every Leer
+of the saved matches (1,035 in 61 files) drawn every 40 ms over its life
+with a stand-in for the effects kit: no throw, no position, size or colour
+that is not a number; no console errors in the dev server. `npm test` 789
+pass, `tsc -b` clean, ESLint clean on the changed files.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
