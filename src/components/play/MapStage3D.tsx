@@ -23,8 +23,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { Box, Loader2, Settings2 } from 'lucide-react'
 import { openMapPack } from '../../lib/stage3d/mapPacks'
 import { abilityPackVersion, onAbilityPackChange, openAbilityPack } from '../../lib/stage3d/abilityPack'
-import { abilityLayer, loadLayerAssets, type LayerFrame } from '../../lib/stage3d/abilities/abilityLayer.js'
-import type { RazeShape } from '../../lib/stage3d/abilities/razeShapes'
+import { abilityLayer, loadLayerAssets, type AbilityShape, type LayerFrame } from '../../lib/stage3d/abilities/abilityLayer.js'
 import { BOARDS, createMapStage, type BoardKey, type MapStage, type StagePack, type StageSettings } from '../../lib/stage3d/mapStage.js'
 import {
   floorUnder,
@@ -98,9 +97,12 @@ export interface MapStage3DProps {
    * The replay's abilities to draw with the game's models (§2.39): the shapes, and the replay's time
    * (ms) read each frame. Null outside the replay view.
    */
-  abilities?: { shapes: readonly RazeShape[]; time(): number } | null
-  /** Whether the ability layer draws (the abilities pack is on this device and the stage is up). */
-  onAbilities?(drawing: boolean): void
+  abilities?: { shapes: readonly AbilityShape[]; time(): number } | null
+  /**
+   * Which shapes' kinds the ability layer draws (the abilities pack is on this device and the stage is up;
+   * an older pack lacks the agents added after it), or null while it draws none.
+   */
+  onAbilities?(kinds: ReadonlySet<string> | null): void
 }
 
 export default function MapStage3D({ map, active, onFloor, onLeave, theatre = false, abilities = null, onAbilities }: MapStage3DProps) {
@@ -255,14 +257,14 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
       }
       assets = loaded
       remove = stage.addLayer(abilityLayer(loaded, source))
-      onAbilitiesRef.current?.(true)
+      onAbilitiesRef.current?.(loaded.kinds)
     })().catch(e => {
       // Without a usable pack the abilities stay the 2D symbols on the floor.
       console.warn('The abilities pack could not be used:', e)
     })
     return () => {
       cancelled = true
-      if (remove) onAbilitiesRef.current?.(false)
+      if (remove) onAbilitiesRef.current?.(null)
       remove?.()
       assets?.dispose()
     }

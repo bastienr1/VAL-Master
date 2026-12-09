@@ -81,6 +81,8 @@ track row, each effect's height and turn, projectiles' real flight, and
 `allReveals` (every reveal with what showed it). Bundles built before it play
 as before; `npm run replay:ingest -- --all --force` and the linked replay
 folder bring every match up to date (docs/plays-editor-v2.md §2.37).
+Reducer 0.9.1 adds each Hunter's Fury shot (`shots` on its cast), which the
+3D map needs to draw Sova's ultimate; everything else is as in 0.9.0.
 
 A bundle is kept only if Gate 2 passes. One that fails is renamed
 `minimap.v1.json.gz.rejected`, which the app does not pick up.

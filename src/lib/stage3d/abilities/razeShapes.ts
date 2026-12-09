@@ -92,11 +92,11 @@ const STEP = 10
 /** A Boom Bot that lived this long and was not hit as it ended ran out of time. */
 const BOT_LIFE_MS = 5000
 
-type Sample = [number, Vec3, Vec3]
+export type Sample = [number, Vec3, Vec3]
 
 /** An Unreal point (cm) on the stage's axes (m). */
 export const stagePoint = (p: Readonly<Vec3>): Vec3 => [p[1] / 100, p[0] / 100, p[2] / 100]
-const unit = (v: Vec3): Vec3 => {
+export const unit = (v: Vec3): Vec3 => {
   const n = Math.hypot(v[0], v[1], v[2]) || 1
   return [v[0] / n, v[1] / n, v[2] / n]
 }
@@ -105,12 +105,12 @@ const near2d = (a: Vec3, b: Vec3, metres: number) => Math.hypot(a[0] - b[0], a[1
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f
 
 /** The track rows of a flight's points (Unreal cm and cm/s): where it is and which way it moves, on the stage's axes. */
-function track(points: Sample[]): TrackRow[] {
+export function track(points: Sample[]): TrackRow[] {
   return points.map(([t, p, v]) => [Math.round(t), ...stagePoint(p), ...unit([v[1], v[0], v[2]])] as TrackRow)
 }
 
 /** An effect's replicated samples, `[t, position, velocity]` (cm, cm/s), between two times. */
-function samplesOf(effect: ReplayEffect, from: number, to: number): Sample[] {
+export function samplesOf(effect: ReplayEffect, from: number, to: number): Sample[] {
   return (effect.flight ?? [])
     .filter(row => row[0] >= from && row[0] <= to)
     .map(([t, x, y, z, vx, vy, vz]) => [t, [x, y, z], [vx, vy, vz]] as Sample)
@@ -120,8 +120,9 @@ function samplesOf(effect: ReplayEffect, from: number, to: number): Sample[] {
  * The flight every STEP ms, in Unreal cm (the exporter's flight()): a cubic through each pair of samples
  * with their velocities, and where the velocity jumps more than gravity explains (a bounce), the two arcs
  * to where they meet; then where it landed. Gravity is the samples' own, from those without a bounce.
+ * Each bounce's time and spot (cm) is added to `bounces` when one is given (Sova's bolts flash there).
  */
-export function fillFlight(samples: Sample[], landT: number, landAt: Vec3, landV: Vec3 | null): Sample[] {
+export function fillFlight(samples: Sample[], landT: number, landAt: Vec3, landV: Vec3 | null, bounces?: Array<[number, Vec3]>): Sample[] {
   if (!samples.length) return []
   const gs: number[] = []
   for (let i = 0; i + 1 < samples.length; i++) {
@@ -163,6 +164,7 @@ export function fillFlight(samples: Sample[], landT: number, landAt: Vec3, landV
           tau = s
         }
       }
+      bounces?.push([t0 + tau * 1000, arc(p0, v0, tau)])
     }
     for (let t = Math.ceil(t0 / STEP) * STEP; t < t1; t += STEP) {
       const s = (t - t0) / 1000

@@ -13,7 +13,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  Fn, Discard, texture, vec2, vec3, vec4, float, mix, clamp, max, min, dot, normalize, select, abs,
+  Fn, Discard, texture, vec2, vec3, vec4, float, mix, clamp, max, min, dot, normalize, select, abs, sqrt, sin, smoothstep,
   positionLocal, positionWorld, normalWorld, cameraPosition, userData, uv as meshUV,
 } from 'three/tsl';
 
@@ -23,11 +23,35 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const mul3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+export const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const crossJ = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const normJ = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 /** A model matrix from its three axes (each already scaled) and where its origin goes. */
 export const axes = (x, y, z, at) => new THREE.Matrix4().set(x[0], y[0], z[0], at[0], x[1], y[1], z[1], at[1], x[2], y[2], z[2], at[2], 0, 0, 0, 1);
+/** A unit shape stood upright at `at`: `r` across, `h` tall. */
+export const upright = (r, h, at) => axes([r, 0, 0], [0, r, 0], [0, 0, h], at);
+/** Unreal's FRotationMatrix: the actor's own x, y and z, turned to the stage's axes (x and y swapped). */
+export function unrealAxes([pitch, yaw, roll]) {
+  const [sp, cp, sy, cy, sr, cr] = [Math.sin(pitch * DEG), Math.cos(pitch * DEG), Math.sin(yaw * DEG), Math.cos(yaw * DEG), Math.sin(roll * DEG), Math.cos(roll * DEG)];
+  const swap = v => [v[1], v[0], v[2]];
+  return [swap([cp * cy, cp * sy, sp]), swap([sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp]), swap([-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp])];
+}
+/** A mesh turned by `rot` (pitch, yaw, roll) inside an actor whose own axes on the stage are `frame`: the mesh's x, y, z on the stage. */
+export function relAxes(frame, [pitch, yaw, roll]) {
+  const [sp, cp, sy, cy, sr, cr] = [Math.sin(pitch * DEG), Math.cos(pitch * DEG), Math.sin(yaw * DEG), Math.cos(yaw * DEG), Math.sin(roll * DEG), Math.cos(roll * DEG)];
+  const raw = [[cp * cy, cp * sy, sp], [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp], [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]];
+  return raw.map(v => add3(add3(mul3(frame[0], v[0]), mul3(frame[1], v[1])), mul3(frame[2], v[2])));
+}
+/** An actor's axes from the way it faces: x along `dir`, z as near the given up as it can be, y = x × z (the stage's hand). */
+export function frameAlong(dir, up = [0, 0, 1]) {
+  const x = normJ(dir);
+  let z = sub3(up, mul3(x, dot3(up, x)));
+  z = Math.hypot(...z) < 1e-3 ? normJ(sub3([1, 0, 0], mul3(x, x[0]))) : normJ(z);
+  return [x, crossJ(x, z), z];
+}
 export const easeOut3 = x => 1 - Math.pow(1 - clampJ(x, 0, 1), 3);
+/** The prototypes' fade in and out over a life, from 0 to 1. */
+export const FADE_IN_OUT = [0, 0.333, 0.667, 0.988, 0.917, 0.833, 0.75, 0.667];
 /** A value along a table of evenly spaced points, x from 0 to 1. */
 export const curve = (table, x) => { const at = clampJ(x, 0, 1) * (table.length - 1), i = Math.min(table.length - 2, Math.floor(at)); return lerp(table[i], table[i + 1], at - i); };
 /** The same random number for the same seed and index, every frame. */
@@ -61,6 +85,30 @@ function squareGeometry() {
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
   return g;
 }
+/** The proof's unit shapes, with the normals their shading reads: a cylinder (radius 1, z from 0 to 1, with a top) and a ball. */
+function shapeGeometry(p, n) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  return g;
+}
+function cylinderGeometry(segments = 28) {
+  const p = [], n = [];
+  for (let i = 0; i < segments; i++) {
+    const a = i / segments * 2 * Math.PI, b = (i + 1) / segments * 2 * Math.PI;
+    const [ax, ay, bx, by] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+    p.push(ax, ay, 0, bx, by, 0, bx, by, 1, ax, ay, 0, bx, by, 1, ax, ay, 1); n.push(ax, ay, 0, bx, by, 0, bx, by, 0, ax, ay, 0, bx, by, 0, ax, ay, 0);
+    p.push(0, 0, 1, ax, ay, 1, bx, by, 1); n.push(0, 0, 1, 0, 0, 1, 0, 0, 1);
+  }
+  return shapeGeometry(p, n);
+}
+function sphereGeometry(rings = 16, segments = 32) {
+  const p = [], n = [];
+  const at = (i, j) => { const a = i / rings * Math.PI, b = j / segments * 2 * Math.PI; return [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)]; };
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segments; j++) {
+    for (const v of [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1)]) { p.push(...v); n.push(...v); }
+  }
+  return shapeGeometry(p, n);
+}
 /** A ribbon of `n` pieces: two points each, along u, across v. */
 export function ribbonGeometry(n) {
   const g = new THREE.BufferGeometry();
@@ -73,8 +121,9 @@ export function ribbonGeometry(n) {
   return g;
 }
 
-// The sheets: columns, rows, and the channel that holds the shape (Raze's spikes keep it in alpha).
-export const SHEETS = { spikes: [1, 3, 'a'] };
+// The sheets: columns, rows, and the channel that holds the shape (Raze's spikes keep it in alpha; Sova's
+// Shock Bolt lightning is the others).
+export const SHEETS = { spark: [4, 4], arm: [7, 3], loop: [3, 3], branch: [1, 4], spikes: [1, 3, 'a'] };
 
 /**
  * The kit, made once per layer from the stage's (`StageLayerKit`) and the pack's assets: the
@@ -84,8 +133,8 @@ export function createFx(stage) {
   const { untone, sun, camera } = stage;
   const group = new THREE.Group(), pre = new THREE.Group();
   stage.scene.add(group); stage.pre.add(pre);
-  const square = squareGeometry();
-  const owned = [square];
+  const square = squareGeometry(), cylinder = cylinderGeometry(), sphere = sphereGeometry();
+  const owned = [square, cylinder, sphere];
   const pools = new Map();
   let drawOrder = 0;
 
@@ -126,6 +175,9 @@ export function createFx(stage) {
     return m;
   }
   const overlay = () => keep(new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true }));
+  // The proof's colours go up to 1 (the ally blue, the enemy red, white). Untoned, 1 is far past white, and
+  // blended or blurred it glows: they are held at 0.92 first, which untones to about 0.86.
+  const untoneHeld = c => untone(min(c, vec3(0.92)));
   function spriteMaterial(sheet, channel = 'r') {
     const m = overlay();
     const cell = userData('cell', 'vec4'), tint = userData('tint', 'vec3'), alpha = userData('alpha', 'float');
@@ -133,6 +185,46 @@ export function createFx(stage) {
       const q = vec2(positionLocal.x.mul(0.5).add(0.5), positionLocal.y.mul(-0.5).add(0.5));
       return vec4(untone(tint), texture(sheet, cell.xy.add(q.mul(cell.zw)))[channel].mul(alpha));
     })();
+    return m;
+  }
+  function ballMaterial() {   // see-through: faint in the middle, bright at its edge
+    const m = overlay();
+    m.side = THREE.FrontSide;
+    const main = userData('main', 'vec3'), hot = userData('hot', 'vec3'), alpha = userData('alpha', 'float');
+    m.colorNode = Fn(() => {
+      const facing = abs(dot(normalize(normalWorld), normalize(cameraPosition.sub(positionWorld))));
+      const r = sqrt(max(facing.mul(facing).oneMinus(), 0));   // 0 in the middle of the ball, 1 at its edge
+      const k = clamp(r.sub(0.72).div(0.23), 0, 1);
+      const a = select(r.lessThan(0.72), mix(float(0.16), float(0.3), r.div(0.72)), select(r.lessThan(0.95), mix(float(0.3), float(0.95), k), mix(float(0.95), float(0), r.sub(0.95).div(0.05))));
+      return vec4(untone(mix(main, hot, k)), a.mul(alpha));
+    })();
+    return m;
+  }
+  /** A ribbon that faces the eye: a bolt's trail (three strokes, blue, hot and white) or a beam (a white core in a soft glow, light running along it). */
+  function ribbonMaterial(kind) {
+    const m = overlay();
+    const core = userData('core', 'vec3'), hot = userData('hot', 'vec3'), main = userData('main', 'vec3'), alpha = userData('alpha', 'float');
+    const clock = userData('clock', 'float'), length = userData('length', 'float');
+    m.colorNode = Fn(() => {
+      const st = meshUV(), d = abs(st.y.mul(2).sub(1));
+      if (kind === 'trail') {
+        // The prototype's three strokes, one over the other: blue at half, hot at 0.8, the white core.
+        const k1 = smoothstep(0.85, 1, d).oneMinus(), k2 = smoothstep(0.36, 0.46, d).oneMinus(), k3 = smoothstep(0.1, 0.18, d).oneMinus();
+        const c = mix(mix(main, hot, k2), core, k3);
+        return vec4(untone(c), max(max(k1.mul(0.5), k2.mul(0.8)), k3).mul(st.x.oneMinus()).mul(alpha));
+      }
+      // TripWire_Beam_Inst: Frequency 5, Speed 0.5. A white core in a soft glow, light running along it.
+      const pulse = sin(st.x.mul(length).mul(5).sub(clock.mul(0.5 * 2 * Math.PI))).mul(0.5).add(0.5);
+      const glow = d.mul(d).mul(-2.5).exp().mul(pulse.mul(0.3).add(0.6)), centre = smoothstep(0.12, 0.28, d).oneMinus();
+      return vec4(untone(mix(main, core, centre)), max(glow, centre).mul(alpha));
+    })();
+    return m;
+  }
+  /** One colour, as see-through as `alpha` (the drone's propeller rings, the Fury's rings). */
+  function tintGlowMaterial() {
+    const m = overlay();
+    const tint = userData('tint', 'vec3'), alpha = userData('alpha', 'float');
+    m.colorNode = Fn(() => vec4(untone(tint), alpha))();
     return m;
   }
   function glowMaterial() {   // the prototype's radial glow: inner to outer by 35 %, then out to nothing
@@ -217,6 +309,22 @@ export function createFx(stage) {
     const mesh = place(take('glow'), facingSquare(r, r, at, 0, r * 0.9));
     mesh.userData.inner.set(...inner); mesh.userData.outer.set(...outer); mesh.userData.deep.set(...deep); mesh.userData.alpha = Math.min(alpha, 1);
   }
+  function ball(at, r, main, hot, alpha) {
+    if (!(alpha > 0)) return;
+    const mesh = place(take('ball'), upright(r, r, at));
+    mesh.userData.main.set(...main); mesh.userData.hot.set(...hot); mesh.userData.alpha = Math.min(alpha, 1);
+  }
+  /** One of a blast's arms of lightning: standing on it, leaning by `lean`, turned to the eye about the upright. */
+  function arm(at, w, h, lean, tint, frame, alpha) {
+    if (!(alpha > 0)) return;
+    const across = normJ([eyeRight.x, eyeRight.y, 0]), up = add3(mul3([0, 0, 1], Math.cos(lean)), mul3(across, Math.sin(lean)));
+    const mesh = place(take('arm'), axes(mul3(across, w), mul3(up, h / 2), crossJ(across, up), add3(at, mul3(up, h / 2))));
+    const [cols, rows] = SHEETS.arm, n = cols * rows, f = ((Math.floor(frame) % n) + n) % n;
+    mesh.userData.cell.set((f % cols) / cols, Math.floor(f / cols) / rows, 1 / cols, 1 / rows);
+    mesh.userData.tint.set(...tint); mesh.userData.alpha = Math.min(alpha, 1);
+  }
+  /** A model from its pool, its axes `frame` scaled by `s`, its origin at `origin`. */
+  const placeModel = (key, [x, y, z], s, origin) => place(take(key), axes(mul3(x, s), mul3(y, s), mul3(z, s), origin));
   /** A ribbon through `points`, `half` metres wide either side at each, facing the eye. */
   function ribbon(kind, points, half, values) {
     const mesh = place(take(kind), new THREE.Matrix4());
@@ -230,8 +338,18 @@ export function createFx(stage) {
     for (const [k, v] of Object.entries(values)) { if (Array.isArray(v)) mesh.userData[k].set(...v); else mesh.userData[k] = v; }
   }
 
-  const glowLook = glowMaterial();
+  const glowLook = glowMaterial(), ballLook = ballMaterial();
   simplePool('glow', square, glowLook, () => ({ inner: new THREE.Vector3(), outer: new THREE.Vector3(), deep: new THREE.Vector3(), alpha: 1 }));
+  simplePool('ball', sphere, ballLook, () => ({ main: new THREE.Vector3(), hot: new THREE.Vector3(), alpha: 1 }));
+  // The ribbons: each mesh its own geometry, as each is bent its own way in a frame.
+  for (const kind of ['trail', 'beam']) {
+    const material = ribbonMaterial(kind);
+    pool(kind, () => {
+      const m = new THREE.Mesh(ribbonGeometry(kind === 'trail' ? 16 : 24), material);
+      Object.assign(m.userData, { core: new THREE.Vector3(), hot: new THREE.Vector3(), main: new THREE.Vector3(), alpha: 1, clock: 0, length: 1 });
+      return m;
+    });
+  }
 
   function dispose() {
     stage.scene.remove(group); stage.pre.remove(pre);
@@ -242,9 +360,9 @@ export function createFx(stage) {
   }
 
   return {
-    untone, sun, grown: stage.grown, square, eyeRight, eyeUp, eyeBack, eyeAt,
-    modelMaterial, tintMaterial, overlay, spriteMaterial, glowMaterial,
-    pool, simplePool, modelPool, take, place, putAway, begin,
-    screenAngle, facingSquare, sprite, glow, ribbon, keep, dispose,
+    untone, untoneHeld, sun, grown: stage.grown, square, cylinder, sphere, eyeRight, eyeUp, eyeBack, eyeAt,
+    modelMaterial, tintMaterial, overlay, spriteMaterial, glowMaterial, tintGlowMaterial,
+    pool, simplePool, modelPool, take, place, placeModel, putAway, begin,
+    screenAngle, facingSquare, sprite, glow, ball, arm, ribbon, keep, dispose,
   };
 }

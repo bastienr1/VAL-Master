@@ -1,22 +1,46 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
-// own models, at the heights the replay file gives, as the 3D test page draws them. Raze first; each next
-// agent adds its pools and its draw beside hers. Made by the stage (`stage.addLayer`), it asks `source`
-// each frame what to draw: the replay's time and the shapes up then, or null for nothing.
+// own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
+// Raze, then Sova; each next agent adds its pools and its draw beside theirs. Made by the stage
+// (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
+// or null for nothing.
 
 import { createFx } from './fx.js';
 import { createRaze, RAZE_MODELS, RAZE_ROLES } from './raze.js';
+import { createSova, SOVA_KINDS, SOVA_MODELS, SOVA_ROLES } from './sova.js';
 import { loadAbilityAssets } from './assets.js';
 
-/** Everything the layer needs from the pack, loaded once per opened pack. */
-export function loadLayerAssets(pack) {
-  return loadAbilityAssets(pack, RAZE_MODELS, RAZE_ROLES);
+const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
+
+/**
+ * Everything the layer needs from the pack, loaded once per opened pack: each agent's models and textures
+ * on their own. A pack made before an agent was added lacks theirs: that agent is left out (`kinds` says
+ * what can be drawn), and their abilities stay the 2D symbols. Without Raze's, the pack is not used.
+ */
+export async function loadLayerAssets(pack) {
+  const raze = await loadAbilityAssets(pack, RAZE_MODELS, RAZE_ROLES);
+  const sova = await loadAbilityAssets(pack, SOVA_MODELS, SOVA_ROLES).catch(error => {
+    console.warn('Sova is not in this abilities pack; his abilities stay on the floor.', error);
+    return null;
+  });
+  return {
+    raze,
+    sova,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); },
+  };
 }
 
 /** The layer's maker for `stage.addLayer`: `assets` from loadLayerAssets, `source()` → { t, shapes } | null. */
 export function abilityLayer(assets, source) {
   return stage => {
     const fx = createFx(stage);
-    const raze = createRaze(fx, assets);
+    const agents = {};
+    const raze = createRaze(fx, assets.raze);
+    for (const kind of RAZE_KINDS) agents[kind] = raze;
+    if (assets.sova) {
+      const sova = createSova(fx, assets.sova, stage.sonar);
+      for (const kind of SOVA_KINDS) agents[kind] = sova;
+    }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.
     const broken = new Set();
@@ -25,8 +49,9 @@ export function abilityLayer(assets, source) {
         fx.begin();
         const now = source();
         if (now) for (const shape of now.shapes) {
-          if (broken.has(shape.effect)) continue;
-          try { raze.draw(shape, now.t); }
+          const agent = agents[shape.kind];
+          if (!agent || broken.has(shape.effect)) continue;
+          try { agent.draw(shape, now.t); }
           catch (error) {
             broken.add(shape.effect);
             console.warn(`The 3D ${shape.kind} of effect ${shape.effect} could not be drawn and is left out.`, error);

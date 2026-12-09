@@ -81,6 +81,11 @@ export interface ReplayCast {
   slot: string
   x: number | null
   y: number | null
+  /**
+   * Reducer 0.9.1, Sova's Hunter's Fury only: each shot's `[charge, fire]` (ms), read from the laser's
+   * states (a shot charges 1.0 s, then fires). Absent from older bundles and other ultimates.
+   */
+  shots?: Array<[number, number]>
 }
 
 export interface ReplayEffect {

@@ -109,6 +109,12 @@ export interface StageLayerKit {
   grown(metres: number, px: number, at: [number, number, number], most: number): number
   /** The height the canvas is laid at (m). */
   floor: number
+  /**
+   * A Recon Bolt's wave, drawn by the map this frame where it cuts the walls and floors (up to three a
+   * frame; two bolts' sights at once): `key` names the bolt, `at` the wave's centre, `r` its radius (m),
+   * `tint` its colour, `strength` 0 to 1, `eye` where its sight is seen from.
+   */
+  sonar(wave: { key: string; at: number[]; r: number; tint: number[]; strength: number; eye: number[] }): void
 }
 
 /** A 3D layer drawn with the map: updated each frame once the camera is placed, before the draw. */

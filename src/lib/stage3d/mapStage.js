@@ -17,7 +17,7 @@ import {
   Fn, Discard, uniform, uniformArray, attribute, texture, textureLoad, texture3D, vec2, vec3, vec4, ivec2, float, int,
   mix, clamp, smoothstep, max, min, dot, cross, normalize, dFdx, dFdy, frontFacing, positionWorld, select, abs, sqrt, floor,
   fract, sin, round, luminance, screenUV, screenSize, pass, renderOutput, sRGBTransferEOTF, time,
-  sign, reference, convertToTexture, perspectiveDepthToViewZ, mrt, output, positionView,
+  sign, reference, convertToTexture, perspectiveDepthToViewZ, mrt, output, positionView, cubeTexture, atan, step,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
@@ -304,6 +304,66 @@ export async function createMapStage(canvas, pack, options = {}) {
   const aoAmount = uniform(1);
   const occlusion = () => clamp(mix(float(1), aoTex.sample(screenUV).r, aoAmount), 0, 1);
 
+  // ── A Recon Bolt's wave on the map (the page's SONAR, docs/plays-editor-v2.md §2.39) ─────────────────
+  // The game draws its wave (Hunter_GridCylinder_v2: 30 m round, 0.4 as tall as wide) only where the map hides
+  // it, so in the game it shows where it cuts through the walls and floors. Here the map lights the same cut: a
+  // line where the cylinder meets each surface, with the grid's rings on it, and behind it, for a few metres, the
+  // surfaces the bolt can see (a replay aid: what its ping reveals is in its sight). The sight is the distance
+  // from the bolt to the first surface each way, rendered once per bolt with the map whole (its walls are not
+  // sliced in the game). The ability layer hands this frame's waves to `layerKit.sonar`.
+  const SONAR_WAVES = 3, SONAR_SIGHTS = 2, SONAR_FAR = 100;
+  const sonarAt = uniformArray(Array.from({ length: SONAR_WAVES }, () => new THREE.Vector4(0, 0, -1e4, 0)), 'vec4');      // centre, radius
+  const sonarTint = uniformArray(Array.from({ length: SONAR_WAVES }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4');      // colour, strength
+  const sonarUse = uniformArray(Array.from({ length: SONAR_WAVES }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4');       // which sight
+  const sonarSights = Array.from({ length: SONAR_SIGHTS }, () => new THREE.CubeRenderTarget(768, {
+    type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }));
+  const untoneHeld = c => untone(min(c, vec3(0.92)));
+  /** A grid line at each whole `x`, about a pixel and a half wide on screen, fading out where the lines crowd. */
+  function gridLine(x) {
+    const w = max(abs(dFdx(x)).add(abs(dFdy(x))), 1e-4);
+    const g = abs(fract(x.sub(0.5)).sub(0.5)).div(w);
+    return clamp(float(1).sub(g.div(1.3)), 0, 1).mul(float(1).sub(smoothstep(0.22, 0.55, w)));
+  }
+  /** The map's colour (display values) with this frame's waves on it. */
+  function sonarOn(colour, p) {
+    let out = colour;
+    for (let i = 0; i < SONAR_WAVES; i++) {
+      const at = sonarAt.element(i), tint = sonarTint.element(i), use = sonarUse.element(i);
+      const r = at.w, d = p.sub(at.xyz), rho = d.xy.length(), dist = d.length();
+      // The cylinder's height: 0.4 of its radius up and down.
+      const tall = float(1).sub(smoothstep(r.mul(0.34), r.mul(0.4), abs(d.z)));
+      // Seen from the bolt: nearer than the first surface that way (with a little give for the sight's texels).
+      const near = select(use.x.lessThan(0.5), cubeTexture(sonarSights[0].texture, d).r, cubeTexture(sonarSights[1].texture, d).r).mul(SONAR_FAR);
+      const nrm = normalize(cross(dFdx(p), dFdy(p)));
+      const facing = max(abs(dot(nrm, d.div(max(dist, 0.001)))), 0.08);
+      const give = dist.mul(0.0035).div(facing).add(0.08);
+      const seen = float(1).sub(smoothstep(give, give.add(0.35), dist.sub(near)));
+      // The line where the cylinder meets the surface, the grid's 12 rings bright on it, and the trail behind.
+      const width = r.mul(0.012).add(0.22);
+      const line = float(1).sub(smoothstep(0, width, abs(rho.sub(r))));
+      const ring = smoothstep(0.7, 0.95, abs(fract(d.z.div(max(r.mul(0.8 / 12), 0.05))).sub(0.5)).mul(2));
+      const trail = float(1).sub(smoothstep(0, 6, r.sub(rho))).mul(step(rho, r));
+      // The grid (the cylinder's 12 bands up its 0.8 r height, 90 ribs round), on the surfaces the wave has just passed:
+      // on a wall its rings and ribs, on a floor its ribs and circles that move out with the front. The rings spread as the
+      // cylinder grows and the circles keep pace with it, so the grid scrolls over the map as it goes.
+      const behind = r.sub(rho);
+      const band = step(0, behind).mul(float(1).sub(smoothstep(0, min(r.mul(0.35).add(1.5), 7), behind)));
+      const ribs = gridLine(atan(d.y, d.x).mul(90 / (2 * Math.PI)));
+      const rings = gridLine(d.z.add(r.mul(0.4)).div(max(r.mul(0.8 / 12), 0.05)));
+      const circles = gridLine(behind.div(1.25));
+      const lines = max(ribs, mix(rings, circles, smoothstep(0.55, 0.85, abs(nrm.z))));
+      const k = tint.w.mul(tall);
+      const glow = untoneHeld(tint.xyz);
+      // The line: the surface takes the wave's colour, and its light over it; the seen part of the trail is tinted.
+      const lineK = clamp(line.mul(ring.mul(0.4).add(0.8)).mul(seen.mul(0.5).add(0.5)).mul(k), 0, 1);
+      out = mix(out, glow, lineK.mul(0.75)).add(glow.mul(lineK).mul(0.6));
+      out = mix(out, glow, trail.mul(seen).mul(k).mul(0.26));
+      const gridK = clamp(lines.mul(band).mul(seen.mul(0.65).add(0.35)).mul(k), 0, 1);
+      out = mix(out, glow, gridK.mul(0.55)).add(glow.mul(gridK).mul(0.35));
+    }
+    return out;
+  }
+
   // ── The map's material: MAP_FS of the proof, sky-light path, in TSL ─────────
   const CUT = [0.455, 0.435, 0.405];
   const BIG = S.big.count;
@@ -390,7 +450,7 @@ export async function createMapStage(canvas, pack, options = {}) {
       game.assign(select(showsCut, mix(vec3(0.17, 0.19, 0.235), vec3(...CUT).mul(0.70), U.board).mul(key.mul(0.4).add(0.62)), game));
       game.assign(mix(game, U.airG, clamp(away.sub(U.hazeG.x).div(U.hazeG.y), 0, 1).mul(U.hazeG.z)));
       game.assign(mix(U.floorG, game, smoothstep(0, 2.5, p.z.sub(U.under))));
-      if (mode === 'game') return vec4(mix(untone(base), untone(game), U.tilt), 1);
+      if (mode === 'game') return vec4(sonarOn(mix(untone(base), untone(game), U.tilt), p), 1);
       // Sky light: a warm sun with its own shadow map, a blue sky seen from seven directions, bounce.
       const albedo = sRGBTransferEOTF(clamp(own, 0, 1));
       const sunVis = seenFrom(sunMap, U.sunVP, p.add(m.mul(0.06)).add(U.sun.mul(0.04)), NINE, 1.5 / 4096, 0.0004);
@@ -417,7 +477,7 @@ export async function createMapStage(canvas, pack, options = {}) {
       colour.assign(mix(U.air, colour, smoothstep(0, 2.5, p.z.sub(U.under))));
       // As the proof: the sky light over the game's light, and straight down the page is the minimap itself.
       const lit = mix(untone(game), colour, U.sky);
-      return vec4(mix(untone(base), lit, U.tilt), 1);
+      return vec4(sonarOn(mix(untone(base), lit, U.tilt), p), 1);
     })();
   }
   // One material per kind, built the first time it is needed and kept: the frame swaps them as the view
@@ -435,6 +495,42 @@ export async function createMapStage(canvas, pack, options = {}) {
   const mapMesh = new THREE.Mesh(geometry, mapMaterialFor(settings.ao ? 'ao' : 'sky')); mapMesh.frustumCulled = false;
   const depthMesh = new THREE.Mesh(geometry, depthMaterial); depthMesh.frustumCulled = false;
   scene.add(mapMesh); depthScene.add(depthMesh);
+  // The Recon Bolt's sight: the map whole (nothing sliced), each surface's distance from the bolt, once per bolt.
+  const sightAt = uniform(new THREE.Vector3());
+  const sightMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  sightMaterial.colorNode = Fn(() => vec4(positionWorld.sub(sightAt).length().div(SONAR_FAR), 0, 0, 1))();
+  const sightScene = new THREE.Scene();
+  sightScene.background = new THREE.Color(1, 1, 1);   // nothing that way: as far as it goes
+  const sightMesh = new THREE.Mesh(geometry, sightMaterial); sightMesh.frustumCulled = false; sightScene.add(sightMesh);
+  const sightCams = sonarSights.map(rt => new THREE.CubeCamera(0.05, SONAR_FAR, rt));
+  const sightFor = Array(SONAR_SIGHTS).fill(null);
+  /** This frame's waves (the ability layer adds them): onto the map's uniforms, each with the sight of its bolt. */
+  const sonarWaves = [];
+  function sonarApply() {
+    const slots = new Map();
+    for (let i = 0; i < SONAR_WAVES; i++) {
+      const w = sonarWaves[i];
+      let slot = w ? slots.get(w.key) : undefined;
+      if (w && slot === undefined && slots.size < SONAR_SIGHTS) {
+        // Keep a bolt in the slot it already has; else the first free one.
+        slot = sightFor.indexOf(w.key);
+        if (slot < 0 || [...slots.values()].includes(slot)) slot = [...Array(SONAR_SIGHTS).keys()].find(k => ![...slots.values()].includes(k) && !sonarWaves.some(o => o.key === sightFor[k]));
+        if (slot === undefined) slot = [...Array(SONAR_SIGHTS).keys()].find(k => ![...slots.values()].includes(k));
+        slots.set(w.key, slot);
+        if (sightFor[slot] !== w.key) {
+          sightFor[slot] = w.key;
+          sightAt.value.set(...w.eye);
+          sightCams[slot].position.set(...w.eye);
+          sightCams[slot].update(renderer, sightScene);
+        }
+      }
+      if (!w || slot === undefined) { sonarTint.array[i].w = 0; sonarAt.array[i].set(0, 0, -1e4, 0); continue; }
+      sonarAt.array[i].set(...w.at, w.r);
+      sonarTint.array[i].set(...w.tint, w.strength);
+      sonarUse.array[i].x = slot;
+    }
+    sonarWaves.length = 0;
+  }
 
   // ── Caps and lids (FLAT_FS): a level sheet per height the cut can have ──────
   const capStop = uniform(0);
@@ -477,7 +573,7 @@ export async function createMapStage(canvas, pack, options = {}) {
       const away = p.sub(U.eye).length();
       colour = mix(colour, U.air, clamp(away.sub(U.haze.x).div(U.haze.y), 0, 1).mul(U.haze.z));
       game = untone(mix(game, U.airG, clamp(away.sub(U.hazeG.x).div(U.hazeG.y), 0, 1).mul(U.hazeG.z)));
-      return vec4(mix(untone(base), mix(game, colour, U.sky), U.tilt), 1);
+      return vec4(sonarOn(mix(untone(base), mix(game, colour, U.sky), U.tilt), p), 1);
     })();
   }
   const sheet = new THREE.PlaneGeometry(worldWidth, worldWidth);
@@ -888,7 +984,10 @@ export async function createMapStage(canvas, pack, options = {}) {
     const perMetre = canvas.height / 2 / (Math.tan(cam.lens * DEG / 2) * Math.max(along, 0.1));
     return clampJ(px / (metres * perMetre / renderer.getPixelRatio()), 1, most);
   }
-  const layerKit = { scene, pre: aoScene, camera, renderer, sun: U.sun, untone, grown, floor: floorZ };
+  const layerKit = {
+    scene, pre: aoScene, camera, renderer, sun: U.sun, untone, grown, floor: floorZ,
+    sonar: wave => { if (sonarWaves.length < SONAR_WAVES) sonarWaves.push(wave); },
+  };
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {
     if (state.anim) stepGlide();
@@ -908,6 +1007,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     updateCamera();
     for (const listener of frameListeners) listener();
     for (const layer of layers) layer.update();
+    sonarApply();
     waterMesh.visible = hasSea && settings.water && view.tilt > 0.01;
     for (const twin of aoSheets) { twin.visible = twin.userData.of.visible; twin.position.copy(twin.userData.of.position); }
     aoWater.visible = waterMesh.visible;
@@ -1012,7 +1112,8 @@ export async function createMapStage(canvas, pack, options = {}) {
       layers.clear();
       geometry.dispose(); sheet.dispose(); waterMesh.geometry.dispose();
       for (const t of [bakeTex, plainTex, bigTex, smallTex, cutTex, solidTex, shore.t]) t.dispose();
-      for (const m of [...Object.values(mapMaterials), ...flatMaterials, waterMaterial, aoWater.material]) m.dispose();
+      for (const m of [...Object.values(mapMaterials), ...flatMaterials, waterMaterial, aoWater.material, sightMaterial]) m.dispose();
+      for (const rt of sonarSights) rt.dispose();
       for (const rt of targets) rt.dispose();
       pipeline.dispose?.();
       renderer.dispose();
