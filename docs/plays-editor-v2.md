@@ -2010,8 +2010,14 @@ and the states it holds as a round starts are its idle ones. Read the same
 way as the 3D page's exporter: on 2de69be2 the three casts give the page's
 nine shots to the millisecond (rounds 5, 7 and 10). Other casts are
 unchanged, and a bundle before 0.9.1 simply draws no Hunter's Fury in 3D.
-Not rebuilt yet: the saved matches are still 0.9.0 until a rebuild and
-re-attach on Bastien's OK.
+Rebuilt and re-attached 2026-12-09 on Bastien's OK: 82 of 84 saved
+replays (the same two skipped, 3fb27b9e's 0.7.0 file kept), each equal to
+its 0.9.0 file apart from the version and the new `shots`; 64 of the 69
+Hunter's Fury casts have shots, 169 in all. The other five fired none: in
+two Sova died within 2 s of raising it, in one the round ended 4 s later,
+in two he raised it and never fired. The 0.9.0 files are in
+`VAL-Master-Replays\backup-reducer-0.9.0`. All 47 rows and stored files
+equal the local files (size and checksum).
 
 ### 2.38 The abilities pack: the game's ability models on the device
 
