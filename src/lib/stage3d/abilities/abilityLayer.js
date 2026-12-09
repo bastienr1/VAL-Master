@@ -1,12 +1,13 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
-// Raze, then Sova; each next agent adds its pools and its draw beside theirs. Made by the stage
+// Raze, then Sova, then Clove; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
 import { createFx } from './fx.js';
 import { createRaze, RAZE_MODELS, RAZE_ROLES } from './raze.js';
 import { createSova, SOVA_KINDS, SOVA_MODELS, SOVA_ROLES } from './sova.js';
+import { createClove, CLOVE_KINDS, CLOVE_MODELS, CLOVE_ROLES } from './clove.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -22,11 +23,16 @@ export async function loadLayerAssets(pack) {
     console.warn('Sova is not in this abilities pack; his abilities stay on the floor.', error);
     return null;
   });
+  const clove = await loadAbilityAssets(pack, CLOVE_MODELS, CLOVE_ROLES).catch(error => {
+    console.warn('Clove is not in this abilities pack; her Ruse stays on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); },
+    clove,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); },
   };
 }
 
@@ -40,6 +46,10 @@ export function abilityLayer(assets, source) {
     if (assets.sova) {
       const sova = createSova(fx, assets.sova, stage.sonar);
       for (const kind of SOVA_KINDS) agents[kind] = sova;
+    }
+    if (assets.clove) {
+      const clove = createClove(fx, assets.clove, stage);
+      for (const kind of CLOVE_KINDS) agents[kind] = clove;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.

@@ -984,9 +984,18 @@ export async function createMapStage(canvas, pack, options = {}) {
     const perMetre = canvas.height / 2 / (Math.tan(cam.lens * DEG / 2) * Math.max(along, 0.1));
     return clampJ(px / (metres * perMetre / renderer.getPixelRatio()), 1, most);
   }
+  /** The height of the cut map under a point (m): the page's cutAt(), from the pack's cut grid. */
+  function cutAt(x, y) {
+    const col = clampJ(Math.floor((x * 100 * T.xMultiplier + T.xScalarToAdd) * GRID), 0, GRID - 1);
+    const row = clampJ(Math.floor((1 - (y * 100 * T.yMultiplier + T.yScalarToAdd)) * GRID), 0, GRID - 1);
+    const h = cutField[row * GRID + col];
+    return h > OUTSIDE / 2 ? h - OUTSIDE : h;
+  }
   const layerKit = {
     scene, pre: aoScene, camera, renderer, sun: U.sun, untone, grown, floor: floorZ,
     sonar: wave => { if (sonarWaves.length < SONAR_WAVES) sonarWaves.push(wave); },
+    // Straight down (tilt 0) the stage is the minimap: a Ruse lies flat on it there, as on the page.
+    tilt: () => view.tilt, cutAt, slice,
   };
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {

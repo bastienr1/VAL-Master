@@ -115,6 +115,12 @@ export interface StageLayerKit {
    * `tint` its colour, `strength` 0 to 1, `eye` where its sight is seen from.
    */
   sonar(wave: { key: string; at: number[]; r: number; tint: number[]; strength: number; eye: number[] }): void
+  /** How far the view is tilted off straight down: 0 is the minimap from above, 1 tilted (from 25° off). */
+  tilt(): number
+  /** The height of the cut map under a point of the stage (m). */
+  cutAt(x: number, y: number): number
+  /** The slicer: how high the walls are cut (m), and whether the whole map shows (from 9.95) or everything (10.45). */
+  slice: { raise(): number; whole(): boolean; all(): boolean }
 }
 
 /** A 3D layer drawn with the map: updated each frame once the camera is placed, before the draw. */
