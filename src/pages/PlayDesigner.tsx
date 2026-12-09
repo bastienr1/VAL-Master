@@ -30,6 +30,7 @@ import { razeShapes } from '../lib/stage3d/abilities/razeShapes'
 import { sovaShapes } from '../lib/stage3d/abilities/sovaShapes'
 import { cloveShapes } from '../lib/stage3d/abilities/cloveShapes'
 import { cypherShapes } from '../lib/stage3d/abilities/cypherShapes'
+import { reynaShapes } from '../lib/stage3d/abilities/reynaShapes'
 import { parseCanvasSizes, type CanvasSizes } from '../lib/canvasSizes'
 import { CANVAS_SKINS, canvasSkin, nextCanvasSkin, type CanvasSkinId } from '../lib/canvasSkins'
 import type { GameAgent } from '../lib/gameContent'
@@ -788,12 +789,12 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   const { cones: coneLayer, trails: trailLayer, utility: utilityLayer, pawns: pawnLayer } = layers
   // Loaded for every replay: view cones use it, and a Recon Bolt lights only what it can see (§2.35).
   const sight = useSightGrid(replay ? gameMap : null)
-  // The replay's abilities the 3D stage draws with the game's models (§2.39): Raze's, Sova's, Clove's Ruse and Cypher's. Shown by
+  // The replay's abilities the 3D stage draws with the game's models (§2.39): Raze's, Sova's, Clove's Ruse, Cypher's and Reyna's Leer. Shown by
   // the same layers as their 2D symbols; while the stage draws them (their kinds are in the pack on this
   // device), their symbols stay off the floor.
   const [kinds3d, setKinds3d] = useState<ReadonlySet<string> | null>(null)
   const shapes3d = useMemo(
-    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle), ...cloveShapes(replay.bundle), ...cypherShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
+    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle), ...cloveShapes(replay.bundle), ...cypherShapes(replay.bundle), ...reynaShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
     [replay],
   )
   const drawn3d = useMemo(() => {
