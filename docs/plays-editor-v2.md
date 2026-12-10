@@ -1822,12 +1822,13 @@ Ascent page (`C:\Claude-tools\map-3d\index.html`, three.js) and its proposal
   not start out of them. Fit the map is enabled while a zoom-1 view is
   panned off its fitted place.
 - **The bar and the panel** (the 3D page's panel, every control):
-  2D | 3D, Map, Isometric, 3D, the four board angles, and under the gear
-  the backend and fps, "From map to 3D" (the slider between the views),
-  Board look, Sky light, Time of day, Sun strength, Walls sliced, Town,
-  Water, AO and its amount, GI and its amount, Blur (lens, band, off) and its
-  amount. Right-drag turns and tilts the free views (not the boards). Kept
-  in `plays.3d.look` and `plays.3d.panel`.
+  2D | 3D, Map, Isometric, 3D, the four board angles, the two board turns
+  (45° each way, 2026-12-10), and under the gear the backend and fps, "From
+  map to 3D" (the slider between the views), Board look, Sky light, Time of
+  day, Sun strength, Walls sliced, Town, Water, AO and its amount, GI and its
+  amount, Blur (lens, band, off) and its amount. Right-drag turns and tilts
+  the free views (not the boards) round the point pressed. Kept in
+  `plays.3d.look` (with the board's turn) and `plays.3d.panel`.
 - **Left out on purpose:** the 3D page's own replay (pawns at height, aim
   beams, its round picker, Play, speed, timeline, clock, tiles, the follow,
   sight and utility switches). The Strategizer's replay mode draws its
@@ -1904,6 +1905,43 @@ shows "Keeping it…", keeps it and says Abyss needs its own; Ascent then has
 the plain button; with the pack removed, adding it from Ascent's note opens
 3D and closes the note; a change posted from another tab's channel reaches
 this one. `npm test` 751 pass, `tsc -b` and ESLint clean on the changed files.
+
+**The camera, like a board on a table (2026-12-10).** Three changes on
+`feature/camera-pivot`. *Board turns:* two buttons after the A–D chips (and
+the `[` and `]` keys while 3D is up) turn a board 45° anticlockwise or
+clockwise round the view's centre; the glide takes 0.7 s a step and the
+projection stays parallel, so the drawings stay on the floor. The turn is
+kept in `plays.3d.look` as `spin` (0, 45 … 315) beside the board, and the
+panel's board line says it ("turned 90° clockwise"). A turned board is
+framed by the larger of its own and its turned fit, so board D does not pump
+its zoom and B / C widen only when turned onto a corner. *Pivot orbit:* in
+Map, Isometric and 3D a right-drag turns round the point pressed, not the
+view's centre: on a player's or a marker's token the pivot is the token's
+spot at the floor's height, elsewhere `stage.pick` casts a ray through the
+map's triangles (the shader's cuts and slices applied, about 80 ms on
+Ascent) and takes what it hits. Double-click on the map or a token (the
+select tool, or a playing replay; not while drawing), or C over the pointer,
+glides the view to centre that point and makes it the pivot. The stage moves
+the canvas's own pan to do it (`FloorLayer.steer` → `PlayCanvas.applyCamera`),
+so the 2D layer and the 3D stay in step; a pan by hand, a board or a view
+change drops the pivot. *Focus at the pivot:* the depth of field focuses on
+the pivot, and with none on the ground under the view's centre (four steps
+down the centre ray onto `groundAt`), eased over 180 ms as the view pans. It
+used to focus on the canvas's floor plane, so low ground blurred up close:
+Ascent's B site is 1.9 m under that plane. Boards are left as they were.
+
+**Checked** 2026-12-10 in headless Chrome (WebGPU) in a throwaway profile on
+the app's own stage, before (the stage as on main) and after, on Ascent with
+Chamber's Trademark from match 2de69be2, round 11: the 4 m close-up that was
+a blur is sharp on the Trademark and the cobbles, and the canvas's closest
+zoom sharpens the far side of B; whole-map views (board D, 3D, Isometric)
+differ from before in 0.1–0.2 % of pixels (the water and the sky move). Board
+D turned in five steps (yaw 45 → -135°, the frame's size unchanged) and back;
+an orbit of 120° and a tilt round a picked roof corner keeps it on the same
+pixel at every step; a framed Trademark lands in the screen's middle. The
+real `MapStage3D` mounted alone shows the two buttons after D, turns 90° in
+two presses and saves `{"spin":270}`. `npm test` 796 pass, `tsc -b` and
+ESLint clean on the changed files.
 
 ### 2.37 Replay data for 3D: heights, real flights and every reveal (reducer 0.9.0)
 

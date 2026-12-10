@@ -70,6 +70,10 @@ export const BOARDS = {
   c: { name: 'straight on, 45°', yaw: 0, pitch: 45 },
   d: { name: 'diamond, 50°', yaw: 45, pitch: 50 },
 };
+/** One step of a board turn (degrees): the board turns on the table in eighths. */
+export const BOARD_STEP = 45;
+/** A board turn held to whole steps, 0 to 315. */
+export const boardSpin = deg => ((Math.round((Number(deg) || 0) / BOARD_STEP) * BOARD_STEP) % 360 + 360) % 360;
 /** The highest the time-of-day sun stands (the proof's SUN_TOP). */
 const SUN_TOP = 62 * DEG;
 
@@ -874,32 +878,108 @@ export async function createMapStage(canvas, pack, options = {}) {
     for (const key of Object.keys(a)) out[key] = lerp(a[key], b[key], t);
     return out;
   }
-  const boardPose = key => ({ yaw: BOARDS[key].yaw, pitch: BOARDS[key].pitch, tan: NARROW, fit: fitFor(BOARDS[key].yaw, BOARDS[key].pitch) });
-  const state = { view: 0, board: options.board ?? 'd', anim: null, turned: { yaw: 0, pitch: 0 } };
+  /**
+   * A board angle as a pose, turned by the board's spin (BOARD_STEP steps round the view's centre). The scale holds
+   * through a turn where the board's own frame is the wider (the diamonds, A and D); a straight board (B, C) turned
+   * onto its corner widens its frame so the whole map still fits at zoom 1, and narrows it again a step on.
+   */
+  const boardPose = key => {
+    const { yaw, pitch } = BOARDS[key];
+    return { yaw: yaw + state.spin, pitch, tan: NARROW, fit: Math.max(fitFor(yaw, pitch), fitFor(yaw + state.spin, pitch)) };
+  };
+  const state = { view: 0, board: options.board ?? 'd', anim: null, turned: { yaw: 0, pitch: 0 }, spin: boardSpin(options.spin) };
   if (options.view !== undefined) { state.view = options.view; if (options.board === undefined) state.board = null; }
   const poseOf = () => (state.board ? boardPose(state.board) : viewAt(state.view));
   let pose = poseOf();
   const follow = { x: centre.x, y: centre.y, height: worldWidth, turn: 0 };
-  const cam = { x: centre.x, y: centre.y, z: floorZ, yaw: 0, pitch: 90, lens: 0.6, frame: worldWidth };
-  /** Glide to the pose the state now asks for, from where the camera is (0.8 to 2.8 s, the shorter way round). */
-  function glide() {
+  const cam = { x: centre.x, y: centre.y, z: floorZ, yaw: 0, pitch: 90, lens: 0.6, frame: worldWidth, focus: 0, pivot: null };
+  const wrap180 = deg => ((((deg % 360) + 540) % 360) - 180);
+  /**
+   * Glide to the pose the state now asks for, from where the camera is: 0.8 to 2.8 s, the shorter way round; or,
+   * for a board turn (`step`, degrees), that far on from where the glide under way was going, 0.7 s a step.
+   */
+  function glide(step) {
     const from = { yaw: pose.yaw + state.turned.yaw, pitch: clampJ(pose.pitch + state.turned.pitch, 8, 90), tan: pose.tan, fit: pose.fit };
+    const aim = state.anim ? state.anim.toYaw : from.yaw;
     state.turned = { yaw: 0, pitch: 0 };
     const to = poseOf();
-    const turn = Math.abs((((to.yaw - from.yaw) % 360) + 540) % 360 - 180);
+    const toYaw = step === undefined ? from.yaw + wrap180(to.yaw - from.yaw) : aim + step;
+    const turn = Math.abs(toYaw - from.yaw);
     const span = Math.abs(to.pitch - from.pitch) / 55 + turn / 90 + Math.abs(Math.log(to.tan / from.tan)) / Math.log(WIDE / NARROW);
-    state.anim = { from, start: performance.now(), ms: 1400 * clampJ(span, 0.6, 2) };
+    const ms = step === undefined ? 1400 * clampJ(span, 0.6, 2) : 700 * clampJ(turn / BOARD_STEP, 1, 3);
+    state.anim = { from, toYaw, start: performance.now(), ms };
   }
   function stepGlide() {
     const a = state.anim, f = clampJ((performance.now() - a.start) / a.ms, 0, 1), e = ease(f);
     const to = poseOf(), b = a.from;
     pose = {
-      yaw: b.yaw + e * ((((to.yaw - b.yaw) % 360) + 540) % 360 - 180),
+      yaw: lerp(b.yaw, a.toYaw, e),
       pitch: lerp(b.pitch, to.pitch, e),
       tan: lerp(b.tan, to.tan, e),
       fit: lerp(b.fit, to.fit, e),
     };
-    if (f >= 1) { state.anim = null; pose = to; }
+    if (f >= 1) { state.anim = null; pose = { ...to, yaw: a.toYaw }; }
+  }
+
+  // ── The pivot: what a right-drag turns round and the lens focuses on (docs/plays-editor-v2.md §2.36) ──
+  // The camera aims at the floor's height under the canvas's centre (`follow`). A turn round a point anywhere
+  // else moves that centre, so the stage asks the canvas to pan there (`steer`): the canvas stays the one
+  // owner of where the view is, and its drawings stay in step with the floor.
+  /** { at, focus }: the point that holds its place on screen while the view turns, and the point the lens is on. */
+  let pivot = null;
+  /** A glide of the view's centre onto a point (`frameOn`), stepped each frame. */
+  let framing = null;
+  let steerTo = null, steering = false, steered = false;
+  /** Moves the view's centre to (x, y) m: through the canvas when it steers, else here. `done` ends a gesture. */
+  function moveTo(x, y, done = false) {
+    steering = true;
+    try {
+      if (!steerTo || steerTo(x, y, done) === false) Object.assign(follow, { x, y });
+    } finally {
+      steering = false;
+    }
+    steered = !done;
+  }
+  /** The camera's frame as the state has it now (not as last drawn): its target, axes and distance. */
+  function eyeNow() {
+    const yaw = (pose.yaw + state.turned.yaw - follow.turn) * DEG, pitch = clampJ(pose.pitch + state.turned.pitch, 8, 90) * DEG;
+    const h = [Math.sin(yaw), Math.cos(yaw)];
+    const f = [Math.cos(pitch) * h[0], Math.cos(pitch) * h[1], -Math.sin(pitch)];
+    const u = [Math.sin(pitch) * h[0], Math.sin(pitch) * h[1], Math.cos(pitch)];
+    const r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+    return { t: [follow.x, follow.y, floorZ], f, u, r, d: follow.height * pose.fit / 2 / pose.tan };
+  }
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** Where `p` is on screen in a frame: its offsets right and up over its depth (the same at any lens). */
+  function slopesOf(p, e) {
+    const q = [p[0] - e.t[0] + e.d * e.f[0], p[1] - e.t[1] + e.d * e.f[1], p[2] - e.t[2] + e.d * e.f[2]];
+    const depth = dot3(e.f, q);
+    return depth > 1e-6 ? [dot3(e.r, q) / depth, dot3(e.u, q) / depth] : null;
+  }
+  /**
+   * The view's centre (on the floor's height, same distance) that puts `p` where `slopes` say in the frame
+   * the state now has: two linear equations in the centre's x and y. False when there is none.
+   */
+  function holdOnScreen(p, slopes) {
+    const e = eyeNow(), [a, b] = slopes, dz = p[2] - floorZ;
+    const m11 = e.r[0] - a * e.f[0], m12 = e.r[1] - a * e.f[1], c1 = a * e.d - (e.r[2] - a * e.f[2]) * dz;
+    const m21 = e.u[0] - b * e.f[0], m22 = e.u[1] - b * e.f[1], c2 = b * e.d - (e.u[2] - b * e.f[2]) * dz;
+    const det = m11 * m22 - m12 * m21;
+    if (!(Math.abs(det) > 1e-9)) return false;
+    const dx = (c1 * m22 - m12 * c2) / det, dy = (m11 * c2 - c1 * m21) / det;
+    moveTo(p[0] - dx, p[1] - dy);
+    return true;
+  }
+  /** The view's centre that shows `p` in the middle of the screen: on the floor's height, along the view's ray through `p`. */
+  function centreOn(p) {
+    const e = eyeNow(), s = (floorZ - p[2]) / e.f[2];
+    return [p[0] + s * e.f[0], p[1] + s * e.f[1]];
+  }
+  function stepFraming() {
+    const f = framing, k = ease(clampJ((performance.now() - f.start) / f.ms, 0, 1));
+    const aim = centreOn(f.at);
+    if (k >= 1) framing = null;
+    moveTo(lerp(f.from[0], aim[0], k), lerp(f.from[1], aim[1], k), k >= 1);
   }
   const toPoint = new THREE.Vector3(), onScreen = new THREE.Vector3();
   function updateCamera() {
@@ -939,9 +1019,29 @@ export async function createMapStage(canvas, pack, options = {}) {
     bgPaper.value = settings.skylight ? board : 0;
     const raw = settings.skylight ? board : 0;
     grade.value.set(lerp(1, lerp(1.16, 1, raw), board), lerp(1, lerp(1.1, 1, raw), board), lerp(0, lerp(0.38, -0.03, raw), board));
-    // The lens: focus on the target; the board's depth across the screen grows as the view flattens.
+    // The lens: focus on the pivot, else on the ground the view's centre shows, eased so it slides over a step
+    // or a box as the view pans; the board's depth across the screen grows as the view flattens.
     const span = cam.frame * Math.max(1 / Math.tan(clampJ(cam.pitch, 10, 89) * DEG), 0.35);
-    dofFocus.value = distance; dofSharp.value = lens.band * span; dofReach.value = 0.8 * span;
+    const want = focusDepth(target, forward), now = performance.now();
+    lensFocus.depth = lensFocus.depth === null ? want : lerp(lensFocus.depth, want, 1 - Math.exp(-(now - lensFocus.at) / 180));
+    lensFocus.at = now;
+    cam.focus = distance + lensFocus.depth;
+    cam.pivot = pivot ? [...pivot.at] : null;
+    dofFocus.value = cam.focus; dofSharp.value = lens.band * span; dofReach.value = 0.8 * span;
+  }
+  /** How far past the camera's target (m, along the view) the lens focuses, before easing. */
+  const lensFocus = { depth: null, at: 0 };
+  function focusDepth(t, f) {
+    if (pivot) return (pivot.focus[0] - t.x) * f.x + (pivot.focus[1] - t.y) * f.y + (pivot.focus[2] - t.z) * f.z;
+    // Down the centre's ray to the ground: the ground where the ray meets it is not the ground under the target,
+    // so a few rounds, each from where the last one landed. Off the walked floor the lens stays on the floor's height.
+    let s = 0;
+    for (let i = 0; i < 4; i++) {
+      const g = groundAt(t.x + s * f.x, t.y + s * f.y);
+      if (g === null) break;
+      s = (g - t.z) / f.z;
+    }
+    return s;
   }
   /** A point of the map on the canvas (CSS pixels), or null behind the camera. */
   function project(x, y, z) {
@@ -991,6 +1091,15 @@ export async function createMapStage(canvas, pack, options = {}) {
     const h = cutField[row * GRID + col];
     return h > OUTSIDE / 2 ? h - OUTSIDE : h;
   }
+  /** The walked floor under a point (m), from the pack's ground grid; null off the map or off the playable floor. */
+  function groundAt(x, y) {
+    const u = x * 100 * T.xMultiplier + T.xScalarToAdd, v = y * 100 * T.yMultiplier + T.yScalarToAdd;
+    if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return null;
+    const i = clampJ(Math.floor((1 - v) * GRID), 0, GRID - 1) * GRID + clampJ(Math.floor(u * GRID), 0, GRID - 1);
+    if (cutField[i] >= OUTSIDE * 0.5) return null;
+    const g = groundField[i];
+    return Number.isFinite(g) ? g : null;
+  }
   // The map's own faces, for what a layer sets on them (Cypher's Spycam on its wall, his cage and hat on the
   // floor): the page's nearestFace() and floorUnder(), a scan over the map's triangles (once per ability:
   // the layer keeps the answer).
@@ -1034,6 +1143,65 @@ export async function createMapStage(canvas, pack, options = {}) {
     }
     return best;
   }
+  // ── Picking: the map's surface under a point of the screen (the pivot of a right-drag, a double-click's frame) ──
+  // A ray from the eye against the map's triangles, keeping the nearest face the map shader draws: what the slicer
+  // cuts away (the walls above the cut, the roofs) the ray goes through, as the eye does. One scan per press, with
+  // the triangles off the ray's stretch between the map's top and its underside thrown out first.
+  const faceNormal = pack.arrays.normal;
+  let topZ = null;
+  /** Whether the map shader draws a point of a face (its discards, in JavaScript); `roof` is the face's roof flag. */
+  function drawnAt(x, y, z, roof) {
+    const u = x * 100 * T.xMultiplier + T.xScalarToAdd, v = y * 100 * T.yMultiplier + T.yScalarToAdd;
+    if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1) || z < UNDER) return false;
+    const raw = cutField[clampJ(Math.floor((1 - v) * GRID), 0, GRID - 1) * GRID + clampJ(Math.floor(u * GRID), 0, GRID - 1)];
+    const playable = raw < OUTSIDE * 0.5, height = playable ? raw : raw - OUTSIDE;
+    const whole = playable ? slice.whole() : settings.town;
+    const raise = playable && !slice.whole() ? slice.raise() : 0;
+    const goneWhole = playable && roof && z > height && !slice.all();
+    const goneCut = z > height + raise || (playable && roof && z > height);
+    return !(whole ? goneWhole : goneCut);
+  }
+  const caster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  /** The map's surface under a stage px (CSS px from the canvas's corner), or null where the ray meets none. */
+  function pick(sx, sy) {
+    if (!(W > 0 && H > 0)) return null;
+    updateCamera();
+    ndc.set((sx / W) * 2 - 1, 1 - (sy / H) * 2);
+    caster.setFromCamera(ndc, camera);
+    const o = caster.ray.origin, d = caster.ray.direction;
+    if (!(d.z < -1e-6)) return null;
+    if (topZ === null) { topZ = -Infinity; for (let i = 2; i < facePos.length; i += 3) if (facePos[i] > topZ) topZ = facePos[i]; }
+    const tA = Math.max((topZ + 0.01 - o.z) / d.z, 0), tB = (UNDER - o.z) / d.z;
+    if (!(tB > tA)) return null;
+    const x0 = Math.min(o.x + d.x * tA, o.x + d.x * tB) - 0.01, x1 = Math.max(o.x + d.x * tA, o.x + d.x * tB) + 0.01;
+    const y0 = Math.min(o.y + d.y * tA, o.y + d.y * tB) - 0.01, y1 = Math.max(o.y + d.y * tA, o.y + d.y * tB) + 0.01;
+    let best = tB, hit = null;
+    for (let i = 0; i < faceIdx.length; i += 3) {
+      const a = faceIdx[i] * 3, b = faceIdx[i + 1] * 3, c = faceIdx[i + 2] * 3;
+      const ax = facePos[a], bx = facePos[b], cx = facePos[c];
+      if ((ax < x0 && bx < x0 && cx < x0) || (ax > x1 && bx > x1 && cx > x1)) continue;
+      const ay = facePos[a + 1], by = facePos[b + 1], cy = facePos[c + 1];
+      if ((ay < y0 && by < y0 && cy < y0) || (ay > y1 && by > y1 && cy > y1)) continue;
+      const az = facePos[a + 2];
+      // Möller-Trumbore.
+      const e1x = bx - ax, e1y = by - ay, e1z = facePos[b + 2] - az, e2x = cx - ax, e2y = cy - ay, e2z = facePos[c + 2] - az;
+      const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x;
+      const det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const inv = 1 / det, tx = o.x - ax, ty = o.y - ay, tz = o.z - az;
+      const u = (tx * px + ty * py + tz * pz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+      const v = (d.x * qx + d.y * qy + d.z * qz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (t < tA || t >= best) continue;
+      const hx = o.x + d.x * t, hy = o.y + d.y * t, hz = o.z + d.z * t;
+      if (!drawnAt(hx, hy, hz, faceNormal[faceIdx[i] * 4 + 3] > 63)) continue;
+      best = t; hit = [hx, hy, hz];
+    }
+    return hit;
+  }
   const layerKit = {
     scene, pre: aoScene, camera, renderer, sun: U.sun, untone, grown, floor: floorZ,
     sonar: wave => { if (sonarWaves.length < SONAR_WAVES) sonarWaves.push(wave); },
@@ -1045,6 +1213,7 @@ export async function createMapStage(canvas, pack, options = {}) {
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {
     if (state.anim) stepGlide();
+    if (framing) stepFraming();
     const day = daylight();
     U.sun.value.set(...day.dir); U.sunColour.value.set(...day.sunColour); U.zenith.value.set(...day.zenith);
     U.horizon.value.set(...day.horizon); U.ground.value.set(...day.ground); U.water.value.set(...day.water);
@@ -1127,18 +1296,50 @@ export async function createMapStage(canvas, pack, options = {}) {
     ready,
     set(partial) { Object.assign(settings, partial); },
     pose() {
-      return { view: state.view, board: state.board, gliding: !!state.anim, turned: state.turned.yaw !== 0 || state.turned.pitch !== 0 };
+      return {
+        view: state.view, board: state.board, gliding: !!state.anim, turned: state.turned.yaw !== 0 || state.turned.pitch !== 0,
+        spin: state.spin, pivot: pivot ? [...pivot.at] : null,
+      };
     },
-    goTo(v) { state.board = null; state.view = clampJ(v, 0, 2); glide(); },
-    setBoard(key) { state.board = BOARDS[key] ? key : null; glide(); },
-    setBlend(v) { state.anim = null; state.board = null; state.turned = { yaw: 0, pitch: 0 }; state.view = clampJ(v, 0, 2); pose = viewAt(state.view); },
-    turn(dx, dy) {
+    // A new view starts from its own centre: the pivot goes, and the lens is back on the ground there.
+    goTo(v) { pivot = null; state.board = null; state.view = clampJ(v, 0, 2); glide(); },
+    setBoard(key) { pivot = null; state.board = BOARDS[key] ? key : null; glide(); },
+    setBlend(v) { pivot = null; state.anim = null; state.board = null; state.turned = { yaw: 0, pitch: 0 }; state.view = clampJ(v, 0, 2); pose = viewAt(state.view); },
+    turnBoard(steps) {
+      if (!state.board || !steps) return state.spin;
+      state.spin = boardSpin(state.spin + steps * BOARD_STEP);
+      glide(steps * BOARD_STEP);
+      return state.spin;
+    },
+    turn(dx, dy, about) {
       if (state.board) return;
+      // Round a point: where it is on screen before the turn, then the centre that keeps it there after.
+      const slopes = about ? slopesOf(about, eyeNow()) : null;
       state.anim = null;
+      framing = null;
       state.turned.yaw += dx * 0.3;
       state.turned.pitch = clampJ(pose.pitch + state.turned.pitch + dy * 0.3, 8, 90) - pose.pitch;
+      if (slopes) holdOnScreen(about, slopes);
     },
-    follow(next) { Object.assign(follow, next); },
+    pick,
+    ground: groundAt,
+    setPivot(next) { pivot = next ? { at: [...next.at], focus: [...(next.focus ?? next.at)] } : null; },
+    frameOn(next) {
+      stage.setPivot(next);
+      const aim = centreOn(next.at), away = Math.hypot(aim[0] - follow.x, aim[1] - follow.y) / Math.max(follow.height, 1);
+      framing = { at: [...next.at], from: [follow.x, follow.y], start: performance.now(), ms: 450 + 550 * Math.min(1, away) };
+    },
+    settle() { if (steered) moveTo(follow.x, follow.y, true); },
+    steer(fn) { steerTo = fn; },
+    follow(next) {
+      // The canvas moved by itself (a pan, not the stage's own steer, not a zoom): the pivot and a framing go.
+      if (!steering && (pivot || framing)) {
+        const moved = (next.x !== undefined && Math.abs(next.x - follow.x) > 1e-6) || (next.y !== undefined && Math.abs(next.y - follow.y) > 1e-6);
+        const zoomed = next.height !== undefined && Math.abs(next.height - follow.height) > 1e-6 * follow.height;
+        if (moved && !zoomed) { pivot = null; framing = null; }
+      }
+      Object.assign(follow, next);
+    },
     project,
     camera: () => ({ ...cam }),
     resize() {

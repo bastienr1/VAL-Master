@@ -1966,6 +1966,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                     onFloor={setFloor3d}
                     onLeave={() => chooseDim('2d')}
                     theatre={theatre}
+                    frameOnDoubleClick={tool === 'select' || (inReplay && replayPlaying)}
                     abilities={inReplay ? abilities3d : null}
                     onAbilities={setKinds3d}
                   />
