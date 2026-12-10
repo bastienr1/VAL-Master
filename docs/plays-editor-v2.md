@@ -2082,7 +2082,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, then Reyna
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, then Chamber
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2090,8 +2090,8 @@ them: the game's own models out of the abilities pack (§2.38), the effects
 round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
-Ruse third, Cypher fourth and Reyna's Leer fifth (at the end of this
-section); each next agent follows the same way; players at their heights are
+Ruse third, Cypher fourth, Reyna's Leer fifth and Chamber sixth (at the end
+of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2343,6 +2343,73 @@ starting angle and the poofs' turn are random on each side
 of the saved matches (1,035 in 61 files) drawn every 40 ms over its life
 with a stand-in for the effects kit: no throw, no position, size or colour
 that is not a number; no console errors in the dev server. `npm test` 789
+pass, `tsc -b` clean, ESLint clean on the changed files.
+
+**Chamber, the sixth** (2026-12-10, branch `feature/chamber-3d`). The
+page's Trademark, Rendezvous and slow zone (his look passed 2026-12-10):
+the game's Trademark with its Rotator and Eye, the anchor and its sleeve
+(`chamber-trap`, `chamber-trap-rotator`, `chamber-trap-eye`,
+`chamber-anchor`, `chamber-sleeve`, all in the pack since A3) and seven new
+roles in the pack: `chTrapDF`, `chTrapMRAE`, `chAnchorDF`, `chAnchorMRAE`,
+`chMark` (DE_TP_MarkerGround), `chOrganic` and `chCircuit`
+(Deadeye_SlowPatch). The pack is now 19.0 MB, 50 models, 75 textures, 44
+roles, 17 abilities; it has to be added again under Settings → 3D packs.
+No reducer change: reducer 0.9.1 already keeps all Chamber needs.
+
+- **Shapes** (`chamberShapes.ts`, pure, 6 tests), the page exporter's
+  Chamber part from the bundle's own records. `trademark`
+  (`GameObject_Deadeye_E_Trap_C`): where it stands, its turn, armed 2.0 s
+  after it is put down, and `gone` when it went before its round ended.
+  `slowzone` (`Patch_Deadeye_E_Slow_Large_C`): 6 m, spreading at 24 m/s,
+  6.0 s on, 1.0 s fading. `anchor`
+  (`GameObject_Deadeye_E_Teleporter_Tether_C`): its foot (1.1 m under the
+  actor), its turn, its range (the replay's radius, 18 m), how it went, and
+  each teleport onto it (a jump of more than 3 m within 400 ms in Chamber's
+  track, landing within 2 m of it). How an anchor went: `broken` when it
+  took a hit as it ended (`lastHit`), `recalled` when it went before its
+  round ended, `round` otherwise. The page reads this from two multicast
+  events the bundle does not keep, so in the Ascent match one broken anchor
+  of four (round 10, no hit kept) shows as picked up. An effect with no end
+  in the file stands to the next round's start, or after the last round to
+  the replay's end (`match.durationMs`).
+- **Chamber** (`chamber.js`): the page's draws and its three materials
+  (the slow zone, the floor rings, the sleeve's shell), unchanged.
+  Trademark: forming, armed with a flash, its head turning to and fro, its
+  lights in the team colour and a faint 10 m ring for what it sees; gone in
+  a flash. The slow zone: the organic cloud and circuit spreading from the
+  centre, the decal's ring and the perimeter, then fading. Rendezvous:
+  rising on its emblem, its 18 m range ring, each teleport's departure
+  flash, an arc to the anchor and the arrival rings and glow; picked up it
+  sinks, broken it bursts. The arc uses the kit's `beam` ribbon (24 steps;
+  the page used 32). The sparks are Sova's `spark` sheet; Chamber makes the
+  pool himself when Sova's parts are missing.
+- **A pack without Chamber's** parts: his abilities keep their 2D symbols
+  and the console says so once.
+
+**Checked** on 2026-12-10, the same match. The shapes against the page's
+files: all 37 pair up (15 Trademarks, 5 slow zones, 17 anchors), within
+0.007 m, with the same open times; the ends are equal except the last
+round's Trademark, which stood to the end: it goes at the replay's end here
+(73.5 s into round 18), 2.5 s before the page's (its raw replay runs a
+little longer). The 6 teleports pair up within 93 ms (the track's 10 Hz),
+and 16 of 17 anchors go the same way (round 10's, above). In the dev
+server, the app's own stage, ability layer and packs (imported by the app's
+own code into a throwaway browser profile, signed out) beside the page at
+the same match time, eye and direction (walls cut at 2.2 m), 21 moments of
+rounds 5, 8, 9, 11 and 12: the Trademark armed, turned, gone and its sight
+ring, the slow zone spreading, on, up close and fading, the anchor rising,
+standing, its range, a teleport leaving, the arc, arriving and after, the
+anchor picked up and broken: the same models, colours, sizes and places
+(`VAL-Master-Plays/screenshots/2026-12-10-chamber-app-vs-page.jpg`). The
+page also draws players (Chamber's figure over the anchor as he arrives);
+the app has none yet (step A2). The stage's camera aims and focuses at one
+height for the whole map (§2.36), so lower ground is out of focus up close:
+Ascent's B site lies 1.9 m under it, and its Trademark close-ups were
+compared with the blur off on both sides (they match); the page's low side
+shot over B site cannot be framed in the app at all. Every Chamber shape of
+the saved matches (1,382 in 32 files) drawn every 40 ms over its life with
+a stand-in for the stage and the effects kit: no throw, no position, size or
+colour that is not a number; no errors in the dev server. `npm test` 795
 pass, `tsc -b` clean, ESLint clean on the changed files.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
