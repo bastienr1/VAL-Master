@@ -25,4 +25,10 @@ export interface FloorLayer {
    * to hold the frame's `liftMatrix` on as `--m0` … `--m8`; null when it goes.
    */
   lift(element: SVGSVGElement | null): void
+  /**
+   * How the stage moves the canvas: a function that pans its view so its centre is at a view point (at the
+   * same zoom; `commit` at a gesture's end), handed over by the canvas; null when it goes. The stage turns
+   * round a pivot off the view's centre, or glides onto a point, through it, so 2D and 3D stay in step.
+   */
+  steer(centreOn: ((x: number, y: number, commit: boolean) => void) | null): void
 }

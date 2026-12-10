@@ -21,6 +21,7 @@ import {
   metresPerViewUnit,
   multiply3,
   overlayFor,
+  stageToView,
   viewToStage,
   type Homography,
   type CanvasGeometry,
@@ -54,6 +55,23 @@ test('a view point reaches the floor on every quarter turn, past the picture\'s 
       const [vx, vy] = imageToView(view, u, v, turns)
       nearPoint(viewToStage(ASCENT, g, vx, vy), imageToStage(ASCENT, u, v), 1e-6)
     }
+  }
+})
+
+test('stageToView undoes viewToStage on every quarter turn, off the picture too (the stage steering the canvas)', () => {
+  const view = { u: 0.1, v: 0.2, size: 0.6 }
+  for (const turns of [0, 1, 2, 3] as const) {
+    const g: CanvasGeometry = { view, turns }
+    for (const p of [
+      [120, 830],
+      [500, 500],
+      [-140, 1210],
+    ] as Point[]) {
+      const [x, y] = viewToStage(ASCENT, g, p[0], p[1])
+      nearPoint(stageToView(ASCENT, g, x, y), p, 1e-6)
+    }
+    // The Trademark on Ascent's B site, through the view and back.
+    nearPoint(viewToStage(ASCENT, g, ...stageToView(ASCENT, g, -46.55, -23.06)), [-46.55, -23.06], 1e-9)
   }
 })
 

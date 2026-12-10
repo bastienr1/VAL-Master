@@ -64,6 +64,8 @@ export interface StageOptions {
   /** Opens on a board angle (default 'd'), or on a view (0 Map … 2 3D) when `view` is given alone. */
   board?: BoardKey | null
   view?: number
+  /** How far the boards are turned (degrees, held to `BOARD_STEP` steps). */
+  spin?: number
   settings?: Partial<StageSettings>
   /** False skips the shader warm-up (seven frames). */
   warm?: boolean
@@ -88,6 +90,33 @@ export interface StagePose {
   gliding: boolean
   /** Turned or tilted by hand since the last view was picked. */
   turned: boolean
+  /** How far the boards are turned: 0 to 315 degrees in `BOARD_STEP` steps. */
+  spin: number
+  /** The point a right-drag turns round and the lens is on (m), or null: the view's centre and the ground there. */
+  pivot: [number, number, number] | null
+}
+
+/**
+ * A pivot: `at` holds its place on screen while the view turns round it; `focus` is where the lens focuses
+ * (default `at`). A player's token stands at the floor's height and focuses on the ground under it.
+ */
+export interface StagePivot {
+  at: [number, number, number]
+  focus?: [number, number, number]
+}
+
+/** The camera as last placed (for checks): its target, angles, lens, frame, focus distance and pivot. */
+export interface StageCamera {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  lens: number
+  frame: number
+  /** The lens's focus distance from the eye (m). */
+  focus: number
+  pivot: [number, number, number] | null
 }
 
 /**
@@ -157,11 +186,33 @@ export interface MapStage {
   setBoard(key: BoardKey | null): void
   /** Put the camera between the views at once (the panel's slider). */
   setBlend(view: number): void
-  /** Turn and tilt by a drag of so many pixels (not on a board angle). */
-  turn(dx: number, dy: number): void
+  /** Turns the board by so many `BOARD_STEP` steps (+ the camera goes round anticlockwise, the board seems to turn clockwise); returns the spin. */
+  turnBoard(steps: number): number
+  /**
+   * Turn and tilt by a drag of so many pixels (not on a board angle): round the view's centre, or round `about`
+   * (m), which then keeps its place on screen; the view's centre moves through `steer`.
+   */
+  turn(dx: number, dy: number, about?: [number, number, number] | null): void
+  /** The map's surface under a point of the stage's canvas (CSS px), as drawn (the slicer's cut away), or null. */
+  pick(x: number, y: number): [number, number, number] | null
+  /** The walked floor under a point (m), or null off it. */
+  ground(x: number, y: number): number | null
+  /** Sets the pivot (null: none). A pan of the canvas, or a new view, clears it. */
+  setPivot(pivot: StagePivot | null): void
+  /** Glides the view's centre so `pivot.at` is in the middle of the screen, and makes it the pivot. */
+  frameOn(pivot: StagePivot): void
+  /** Ends a gesture that steered the canvas (a right-drag): the canvas commits where it is. */
+  settle(): void
+  /**
+   * How the stage moves the view's centre (m): the canvas pans there (`done` at a gesture's end). Returns false
+   * when it could not, and the stage moves its own centre. Null: the stage moves its own.
+   */
+  steer(to: ((x: number, y: number, done: boolean) => boolean | void) | null): void
   follow(next: Partial<StageFollow>): void
   /** A point of the map (m) on the stage's canvas (CSS px), or null behind the camera. */
   project(x: number, y: number, z: number): [number, number] | null
+  /** The camera as last placed. */
+  camera(): StageCamera
   /** The stage's canvas size (CSS px), as last measured. */
   size(): [number, number]
   /** Measures the canvas again. */
@@ -177,5 +228,9 @@ export interface MapStage {
 }
 
 export const BOARDS: Record<BoardKey, { name: string; yaw: number; pitch: number }>
+/** One step of a board turn (degrees). */
+export const BOARD_STEP: number
+/** A board turn held to whole steps, 0 to 315. */
+export function boardSpin(deg: unknown): number
 export function gameHourOf(sun: [number, number, number]): number
 export function createMapStage(canvas: HTMLCanvasElement, pack: StagePack, options?: StageOptions): Promise<MapStage>

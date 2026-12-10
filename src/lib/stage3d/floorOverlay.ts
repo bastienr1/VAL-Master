@@ -41,6 +41,13 @@ export function viewToStage(t: MapTransform, g: CanvasGeometry, x: number, y: nu
   return imageToStage(t, (px / VIEW_SIZE) * g.view.size + g.view.u, (py / VIEW_SIZE) * g.view.size + g.view.v)
 }
 
+/** The stage's metres to a view point (the canvas's 1000-unit square, turned): the inverse of `viewToStage`, not clamped either. */
+export function stageToView(t: MapTransform, g: CanvasGeometry, x: number, y: number): Point {
+  const u = x * 100 * t.xMultiplier + t.xScalarToAdd
+  const v = y * 100 * t.yMultiplier + t.yScalarToAdd
+  return turnPoint(((u - g.view.u) / g.view.size) * VIEW_SIZE, ((v - g.view.v) / g.view.size) * VIEW_SIZE, VIEW_SIZE, g.turns)
+}
+
 /** How many metres one view unit is. */
 export function metresPerViewUnit(t: MapTransform, g: CanvasGeometry): number {
   return g.view.size / VIEW_SIZE / (100 * Math.abs(t.xMultiplier))

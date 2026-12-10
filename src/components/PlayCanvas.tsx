@@ -1098,6 +1098,22 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     floorSvg(svgRef.current)
     return () => floorSvg(null)
   }, [floorSvg])
+  // The stage moves the view when it turns round a pivot off the centre or glides onto a point: the view's centre
+  // to a view point at the same zoom, held on the map as a pan is. Through a ref, so it always sees this render's sizes.
+  const centreOnRef = useRef<(x: number, y: number, commit: boolean) => void>(() => {})
+  useEffect(() => {
+    centreOnRef.current = (x, y, commit) => {
+      const current = placed(cameraRef.current)
+      const box = viewOf(current)
+      applyCamera({ zoom: current.zoom, x: x - box.w / 2, y: y - box.h / 2 }, commit)
+    }
+  })
+  const floorSteer = floor?.steer
+  useEffect(() => {
+    if (!floorSteer) return
+    floorSteer((x, y, commit) => centreOnRef.current(x, y, commit))
+    return () => floorSteer(null)
+  }, [floorSteer])
 
   /** The camera at another zoom with the viewBox point `p` where `at` is on screen (default `p`). */
   const zoomed = (p: Point, zoom: number, at: Point = p) =>

@@ -9,9 +9,12 @@
  *
  * The bar in the map's top-right corner is the test page's panel: the 2D / 3D
  * switch, the views (Map, Isometric, 3D and the slider between them), the four
- * board angles, and under the gear every look switch (board look, sky light,
- * time of day, sun strength, walls sliced, town, water, AO, GI, blur). Right-drag
- * turns and tilts the free views, as the page's drag did. Left out on purpose:
+ * board angles with their 45° turn, and under the gear every look switch (board
+ * look, sky light, time of day, sun strength, walls sliced, town, water, AO, GI,
+ * blur). Right-drag turns and tilts the free views round the point pressed (a
+ * player's token, or the map's surface under the pointer); a double-click or C
+ * glides the view onto that point, and the lens focuses on it (else on the ground
+ * at the view's centre). Left out on purpose:
  * the page's own replay (pawns at height, aim beams, its round picker and
  * timeline): the Strategizer's replay mode draws its players on this floor.
  *
@@ -20,11 +23,21 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { Box, Loader2, Settings2 } from 'lucide-react'
+import { Box, Loader2, RotateCcw, RotateCw, Settings2 } from 'lucide-react'
 import { openMapPack } from '../../lib/stage3d/mapPacks'
 import { abilityPackVersion, onAbilityPackChange, openAbilityPack } from '../../lib/stage3d/abilityPack'
 import { abilityLayer, loadLayerAssets, type AbilityShape, type LayerFrame } from '../../lib/stage3d/abilities/abilityLayer.js'
-import { BOARDS, createMapStage, type BoardKey, type MapStage, type StagePack, type StageSettings } from '../../lib/stage3d/mapStage.js'
+import {
+  BOARD_STEP,
+  BOARDS,
+  boardSpin,
+  createMapStage,
+  type BoardKey,
+  type MapStage,
+  type StagePack,
+  type StagePivot,
+  type StageSettings,
+} from '../../lib/stage3d/mapStage.js'
 import {
   floorUnder,
   followOf,
@@ -32,6 +45,8 @@ import {
   liftMatrix,
   liftVars,
   overlayFor,
+  stageToView,
+  viewToStage,
   type CanvasGeometry,
   type Homography,
 } from '../../lib/stage3d/floorOverlay'
@@ -46,6 +61,8 @@ interface SavedLook {
   settings?: Partial<StageSettings>
   board?: BoardKey | null
   view?: number
+  /** How far the boards are turned (degrees, in 45° steps). */
+  spin?: number
 }
 
 function readLook(): SavedLook {
@@ -83,6 +100,25 @@ function sunText(h: number, gameHour: number): string {
 }
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
+/** Inputs, text areas, selects and editable text keep their keys (as the page's own shortcuts do). */
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable)
+
+/** A symbol's anchor on the canvas's flat layer (view units), from the element pressed up to `box`: a player's token, a marker. */
+function anchorUnder(target: EventTarget | null, box: Element): [number, number] | null {
+  for (let el = target instanceof Element ? target : null; el && el !== box; el = el.parentElement) {
+    const style = (el as HTMLElement | SVGElement).style
+    if (!style) continue
+    const ax = parseFloat(style.getPropertyValue('--ax'))
+    const ay = parseFloat(style.getPropertyValue('--ay'))
+    if (Number.isFinite(ax) && Number.isFinite(ay)) return [ax, ay]
+  }
+  return null
+}
+
 export interface MapStage3DProps {
   map: GameMap
   /** False while the page shows 2D: the stage pauses and hands no floor. */
@@ -93,6 +129,8 @@ export interface MapStage3DProps {
   onLeave(): void
   /** In Theatre the bar drops under Theatre's own. */
   theatre?: boolean
+  /** A double-click on the map centres the view on the point (the select tool, a playing replay): not while drawing. */
+  frameOnDoubleClick?: boolean
   /**
    * The replay's abilities to draw with the game's models (§2.39): the shapes, and the replay's time
    * (ms) read each frame. Null outside the replay view.
@@ -105,7 +143,16 @@ export interface MapStage3DProps {
   onAbilities?(kinds: ReadonlySet<string> | null): void
 }
 
-export default function MapStage3D({ map, active, onFloor, onLeave, theatre = false, abilities = null, onAbilities }: MapStage3DProps) {
+export default function MapStage3D({
+  map,
+  active,
+  onFloor,
+  onLeave,
+  theatre = false,
+  frameOnDoubleClick = true,
+  abilities = null,
+  onAbilities,
+}: MapStage3DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<MapStage | null>(null)
   const [stage, setStage] = useState<MapStage | null>(null)
@@ -114,10 +161,11 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
   const [ready, setReady] = useState(false)
   const [saved] = useState(readLook)
   const [look, setLook] = useState<StageSettings | null>(null)
-  const [pose, setPose] = useState<{ view: number; board: BoardKey | null; turned: boolean }>({
+  const [pose, setPose] = useState<{ view: number; board: BoardKey | null; turned: boolean; spin: number }>({
     view: saved.view ?? 0,
     board: saved.board === undefined ? 'd' : saved.board,
     turned: false,
+    spin: boardSpin(saved.spin),
   })
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) === 'open')
   const [fps, setFps] = useState(0)
@@ -131,6 +179,8 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
   // The flat layer's last matrix, as custom properties and as one key to compare frames by.
   const varsRef = useRef<{ key: string; vars: [string, string][] } | null>(null)
   const liftedRef = useRef('')
+  // The canvas's pan, for the stage to move the view when it turns round a pivot or glides onto a point.
+  const steerRef = useRef<((x: number, y: number, commit: boolean) => void) | null>(null)
   const transform = map.transform
 
   // ── The stage ─────────────────────────────────────────────────────────────
@@ -181,6 +231,7 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
         settings: saved.settings,
         board: saved.board === undefined ? 'd' : saved.board,
         view: saved.view,
+        spin: saved.spin,
         onStatus: text => !cancelled && setStatus(text),
         onError: e => !cancelled && setError(e instanceof Error ? e.message : String(e)),
       })
@@ -227,6 +278,20 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [stage])
+
+  // The stage moves the view through the canvas: metres to the canvas's view point, then its own pan.
+  useEffect(() => {
+    if (!stage || !transform) return
+    stage.steer((x, y, done) => {
+      const shown = viewRef.current
+      const centreOn = steerRef.current
+      if (!shown || !centreOn) return false
+      const [vx, vy] = stageToView(transform, shown.g, x, y)
+      centreOn(vx, vy, done)
+      return true
+    })
+    return () => stage.steer(null)
+  }, [stage, transform])
 
   // ── The abilities (§2.39) ────────────────────────────────────────────────
   // With the abilities pack on this device, the replay's abilities are drawn by the stage with the game's
@@ -339,6 +404,9 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
           liftedRef.current = last.key
         }
       },
+      steer(centreOn) {
+        steerRef.current = centreOn
+      },
     }),
     [transform],
   )
@@ -349,18 +417,40 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
   // Leaving: the canvas stands flat again.
   useEffect(() => () => onFloor(null), [onFloor])
 
-  // ── Turning: a right-drag on the map, in the free views ────────────────────
+  // ── Turning: a right-drag on the map, in the free views, round the point pressed ──
+  // The pivot is what the press is on: a player's token (players are not 3D yet: the token's spot at the
+  // floor's height, the lens on the ground under it), else the map's surface under the pointer, else none
+  // (round the view's centre, as before). A double-click, or C over the map, glides the view onto it.
+  const frameOnDoubleClickRef = useRef(frameOnDoubleClick)
+  useEffect(() => {
+    frameOnDoubleClickRef.current = frameOnDoubleClick
+  })
   useEffect(() => {
     const box = canvasRef.current?.parentElement
-    if (!box || !stage || !live) return
+    const canvas = canvasRef.current
+    if (!box || !canvas || !stage || !live) return
+    const pivotUnder = (clientX: number, clientY: number, target: EventTarget | null): StagePivot | null => {
+      const shown = viewRef.current
+      const anchor = anchorUnder(target, box)
+      if (anchor && shown && transform) {
+        const [x, y] = viewToStage(transform, shown.g, anchor[0], anchor[1])
+        return { at: [x, y, stage.floor], focus: [x, y, stage.ground(x, y) ?? stage.floor] }
+      }
+      const rect = canvas.getBoundingClientRect()
+      const at = stage.pick(clientX - rect.left, clientY - rect.top)
+      return at ? { at } : null
+    }
     let last: Point | null = null
+    let about: StagePivot | null = null
     const move = (e: PointerEvent) => {
       if (!last) return
-      stage.turn(e.clientX - last[0], e.clientY - last[1])
+      stage.turn(e.clientX - last[0], e.clientY - last[1], about?.at)
       last = [e.clientX, e.clientY]
     }
     const up = () => {
+      if (last) stage.settle()
       last = null
+      about = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       setPose(p => ({ ...p, turned: stage.pose().turned }))
@@ -371,19 +461,50 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
       e.stopPropagation()
       e.preventDefault()
       if (stage.pose().board) return
+      about = pivotUnder(e.clientX, e.clientY, e.target)
+      stage.setPivot(about)
       last = [e.clientX, e.clientY]
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', up)
     }
     const menu = (e: MouseEvent) => e.preventDefault()
+    const frame = (e: MouseEvent) => {
+      if (!frameOnDoubleClickRef.current) return
+      const at = pivotUnder(e.clientX, e.clientY, e.target)
+      if (at) stage.frameOn(at)
+    }
+    // C frames what is under the pointer, wherever it was last over the map.
+    let pointer: Point | null = null
+    const hover = (e: PointerEvent) => {
+      pointer = [e.clientX, e.clientY]
+    }
+    const leave = () => {
+      pointer = null
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target)) return
+      if (e.key.toLowerCase() !== 'c' || !pointer) return
+      const at = pivotUnder(pointer[0], pointer[1], document.elementFromPoint(pointer[0], pointer[1]))
+      if (!at) return
+      e.preventDefault()
+      stage.frameOn(at)
+    }
     box.addEventListener('pointerdown', down, true)
     box.addEventListener('contextmenu', menu)
+    box.addEventListener('dblclick', frame)
+    box.addEventListener('pointermove', hover)
+    box.addEventListener('pointerleave', leave)
+    window.addEventListener('keydown', key)
     return () => {
       up()
       box.removeEventListener('pointerdown', down, true)
       box.removeEventListener('contextmenu', menu)
+      box.removeEventListener('dblclick', frame)
+      box.removeEventListener('pointermove', hover)
+      box.removeEventListener('pointerleave', leave)
+      window.removeEventListener('keydown', key)
     }
-  }, [stage, live])
+  }, [stage, live, transform])
 
   // The fps line, once a second while the panel is open.
   useEffect(() => {
@@ -406,7 +527,7 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
   }
   const goTo = (v: number) => {
     stage?.goTo(v)
-    setPose({ view: v, board: null, turned: false })
+    setPose(p => ({ ...p, view: v, board: null, turned: false }))
     saveLook({ view: v, board: null })
   }
   const setBoard = (key: BoardKey) => {
@@ -414,9 +535,32 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
     setPose(p => ({ ...p, board: key, turned: false }))
     saveLook({ board: key })
   }
+  /** Turns the board on the table: +1 a step anticlockwise, -1 clockwise; the turn is kept with the board. */
+  const turnBoard = (steps: number) => {
+    if (!stage || !stage.pose().board) return
+    const spin = stage.turnBoard(steps)
+    setPose(p => ({ ...p, spin }))
+    saveLook({ spin })
+  }
+  const turnBoardRef = useRef(turnBoard)
+  useEffect(() => {
+    turnBoardRef.current = turnBoard
+  })
+  // [ and ] turn the board, while the 3D map is up.
+  useEffect(() => {
+    if (!live) return
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target)) return
+      if (e.key !== '[' && e.key !== ']') return
+      e.preventDefault()
+      turnBoardRef.current(e.key === '[' ? 1 : -1)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [live])
   const blend = (v: number) => {
     stage?.setBlend(v)
-    setPose({ view: v, board: null, turned: false })
+    setPose(p => ({ ...p, view: v, board: null, turned: false }))
     saveLook({ view: v, board: null })
   }
   const togglePanel = () => {
@@ -476,6 +620,28 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
                     </button>
                   ))}
                 </div>
+                <div role="group" aria-label="Turn the board" className="flex">
+                  <button
+                    type="button"
+                    className={`${chip} w-7 px-0 ${off} disabled:opacity-35 disabled:hover:text-text-secondary`}
+                    onClick={() => turnBoard(1)}
+                    disabled={!pose.board}
+                    title={pose.board ? `Turn the board ${BOARD_STEP}° anticlockwise ([)` : 'Pick a board angle to turn it; right-drag turns the free views'}
+                    aria-label={`Turn the board ${BOARD_STEP}° anticlockwise`}
+                  >
+                    <RotateCcw className="mx-auto w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${chip} w-7 px-0 ${off} disabled:opacity-35 disabled:hover:text-text-secondary`}
+                    onClick={() => turnBoard(-1)}
+                    disabled={!pose.board}
+                    title={pose.board ? `Turn the board ${BOARD_STEP}° clockwise (])` : 'Pick a board angle to turn it; right-drag turns the free views'}
+                    aria-label={`Turn the board ${BOARD_STEP}° clockwise`}
+                  >
+                    <RotateCw className="mx-auto w-3.5 h-3.5" />
+                  </button>
+                </div>
                 <button
                   type="button"
                   className={`${chip} ${panelOpen ? 'text-val-cyan' : off}`}
@@ -526,7 +692,12 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
                   aria-label="From map to 3D"
                 />
               </label>
-              {pose.board && <p className="text-[11px] text-text-muted">Board {pose.board.toUpperCase()}: {BOARDS[pose.board].name}</p>}
+              {pose.board && (
+                <p className="text-[11px] text-text-muted">
+                  Board {pose.board.toUpperCase()}: {BOARDS[pose.board].name}
+                  {pose.spin ? `, turned ${pose.spin > 180 ? `${360 - pose.spin}° clockwise` : `${pose.spin}° anticlockwise`}` : ''}
+                </p>
+              )}
               <label className={row}>
                 <input type="checkbox" checked={look.board} onChange={e => set({ board: e.target.checked })} />
                 Board look: a model's light and lens
@@ -587,8 +758,9 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
                     value={look.blur}
                     onChange={e => set({ blur: e.target.value as StageSettings['blur'] })}
                     className="min-w-0 flex-1 rounded-md border border-bg-elevated bg-bg-elevated px-1.5 py-0.5 text-[11px] text-text-primary"
+                    title="Depth of field focuses on the pivot (the point you turned round or framed), else on the ground under the view's centre"
                   >
-                    <option value="dof">Depth of field: focus on the board's centre</option>
+                    <option value="dof">Depth of field: at the pivot</option>
                     <option value="band">Tilt-shift band (the proof's finish)</option>
                     <option value="off">None</option>
                   </select>
@@ -597,8 +769,9 @@ export default function MapStage3D({ map, active, onFloor, onLeave, theatre = fa
                 <input type="range" min={0} max={2} step={0.05} value={look.blurAmount} onChange={e => set({ blurAmount: +e.target.value })} className={range} aria-label="Blur strength" />
               </div>
               <p className="text-[11px] text-text-muted">
-                Right-drag turns and tilts the Isometric and 3D views; a board angle never turns. The drawings lie at the middle height of the
-                floors ({stage.floor.toFixed(1)} m).
+                Right-drag turns and tilts the Map, Isometric and 3D views round the point you press (a player, or the map under the pointer);
+                double-click or C glides the view onto it. A board angle turns in {BOARD_STEP}° steps (the turn buttons, or [ and ]). The drawings lie
+                at the middle height of the floors ({stage.floor.toFixed(1)} m).
               </p>
             </div>
           )}
