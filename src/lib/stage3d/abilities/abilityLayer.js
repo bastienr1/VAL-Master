@@ -1,6 +1,6 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
-// Raze, then Sova, then Clove, then Cypher, then Reyna; each next agent adds its pools and its draw beside theirs. Made by the stage
+// Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
@@ -10,6 +10,7 @@ import { createSova, SOVA_KINDS, SOVA_MODELS, SOVA_ROLES } from './sova.js';
 import { createClove, CLOVE_KINDS, CLOVE_MODELS, CLOVE_ROLES } from './clove.js';
 import { createCypher, CYPHER_KINDS, CYPHER_MODELS, CYPHER_ROLES } from './cypher.js';
 import { createReyna, REYNA_KINDS, REYNA_MODELS, REYNA_ROLES } from './reyna.js';
+import { createChamber, CHAMBER_KINDS, CHAMBER_MODELS, CHAMBER_ROLES } from './chamber.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -37,14 +38,19 @@ export async function loadLayerAssets(pack) {
     console.warn('Reyna is not in this abilities pack; her Leer stays on the floor.', error);
     return null;
   });
+  const chamber = await loadAbilityAssets(pack, CHAMBER_MODELS, CHAMBER_ROLES).catch(error => {
+    console.warn('Chamber is not in this abilities pack; his abilities stay on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
     clove,
     cypher,
     reyna,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); },
+    chamber,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); },
   };
 }
 
@@ -70,6 +76,10 @@ export function abilityLayer(assets, source) {
     if (assets.reyna) {
       const reyna = createReyna(fx, assets.reyna, raze.streamerBehind);
       for (const kind of REYNA_KINDS) agents[kind] = reyna;
+    }
+    if (assets.chamber) {
+      const chamber = createChamber(fx, assets.chamber, stage);
+      for (const kind of CHAMBER_KINDS) agents[kind] = chamber;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.
