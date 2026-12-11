@@ -157,6 +157,20 @@ export interface StageLayerKit {
   nearestFace(p: number[], reach: number, towards: number[]): { at: number[]; n: number[]; d: number } | null
   /** The height of the highest face straight under (x, y), at most `z` and no more than `depth` m below it (default 2), or null. */
   floorUnder(x: number, y: number, z: number, depth?: number): number | null
+  /** The walked floor under a point (m), from the pack's ground grid; null off the map or off the playable floor. */
+  ground(x: number, y: number): number | null
+  /**
+   * Fade's Nightfall stain over the map's surfaces: its pass, made once from its textures (three's textures: the henna,
+   * the zone and border masks, the leading edge, the cells and the flow map).
+   */
+  stainPass(maps: { henna: unknown; zone: unknown; border: unknown; lead: unknown; cells: unknown; flow: unknown }): void
+  /**
+   * A stain this frame (up to two): Fade's point `at`, `fx` her forward (x, y), `front` how far ahead it has run (m),
+   * `alpha` and `dissolve` (0 to 1), the front's colour `edge` lit by `lit`, the henna's `line` flowing `flow` m, the ink's `deep`.
+   */
+  stain(s: {
+    at: number[]; fx: number[]; front: number; alpha: number; dissolve: number; edge: number[]; lit: number; line: number[]; flow: number; deep: number[]
+  }): void
 }
 
 /** A 3D layer drawn with the map: updated each frame once the camera is placed, before the draw. */

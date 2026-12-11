@@ -28,7 +28,12 @@ export async function loadAbilityAssets(pack, modelNames, roleNames) {
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
     g.computeVertexNormals();
     for (const s of meta.sections) g.addGroup(s.first, s.triangles * 3, s.material);
-    models[name] = { meta, geometry: g, bone: bone ? new Uint8Array(bone) : null };
+    // Baked poses (the Prowler's run, leap and bite): each frame every vertex's place, by the pose's name.
+    const poses = {};
+    await Promise.all(Object.keys(meta.parts).filter(part => part.startsWith('pose.')).map(async part => {
+      poses[part.slice(5)] = new Float32Array(await pack.modelPart(name, part));
+    }));
+    models[name] = { meta, geometry: g, bone: bone ? new Uint8Array(bone) : null, poses };
   }));
   await Promise.all(roleNames.map(async role => {
     const found = pack.role(role);

@@ -81,6 +81,17 @@ test('a model array of the wrong size, or past the end of the file, is refused',
   assert.throws(() => parseAbilityPackHeader(json(lost), SIZE), /has no cypher-camera indices/)
 })
 
+test('a baked pose reads when it holds whole frames, and is refused otherwise', () => {
+  const posed = header()
+  posed.models['cypher-camera'].parts['pose.run'] = 'model/cypher-camera/pose.run'
+  posed.files['model/cypher-camera/pose.run'] = { offset: 830, length: 200, bytes: 360, encoding: 'gzip', type: 'f32' }
+  assert.equal(parseAbilityPackHeader(json(posed), SIZE).models['cypher-camera'].parts['pose.run'], 'model/cypher-camera/pose.run')
+  posed.files['model/cypher-camera/pose.run'].bytes = 350
+  assert.throws(() => parseAbilityPackHeader(json(posed), SIZE), /cypher-camera pose.run has the wrong size/)
+  posed.files['model/cypher-camera/pose.run'].bytes = 0
+  assert.throws(() => parseAbilityPackHeader(json(posed), SIZE), /cypher-camera pose.run has the wrong size/)
+})
+
 test('a model whose sections hold more triangles than its indices is refused', () => {
   const h = header()
   h.models['cypher-camera'].sections = [{ material: 0, first: 0, triangles: 5 }]
