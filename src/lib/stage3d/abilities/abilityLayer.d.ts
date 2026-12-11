@@ -13,9 +13,10 @@ import type { ReynaShape } from './reynaShapes'
 import type { ChamberShape } from './chamberShapes'
 import type { MeddleShape } from './meddleShapes'
 import type { FadeShape } from './fadeShapes'
+import type { OmenShape } from './omenShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

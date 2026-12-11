@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, then Fade
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, then Omen
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh and Fade eighth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth and Omen ninth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2597,6 +2597,92 @@ this check drew Fade's alone. Every Fade cast of the saved matches (2,687 in
 and the effects kit: no throw, no position, size or colour that is not a
 number, every pool used but the beam's (the page's too). `npm test` 809
 pass, `tsc -b` clean, ESLint clean, the production build clean.
+
+**Omen, the ninth** (2026-12-11, branch `feature/omen-3d`, on top of
+`feature/meddle-3d`). The page's Dark Cover, Paranoia, Shrouded Step and From
+the Shadows (his look passed at the first take, 2026-12-11), on Corrode: match
+2c2bf382 (Omen on his team) and 1ff100de (Omen against him, with both of his
+ultimates). 33 new models in the pack (22 drawn; the other 11 exported but
+drawn by neither side: the Dark Cover's and the Step's ash, Paranoia's cast
+orb and reversed tendril, the Step's and the ultimate's air splits, the
+ultimate's orb overlays and arm casts) and 30 new roles (`om*`: the cells,
+the twist, the scroll and ball masks, the tail masks, the strip, the warning
+triangles, the tendril and its mask, the power and eye masks, and twelve
+sheets). The pack is now 49.6 MB, 128 models, 288 textures, 124 roles, 26
+abilities; it has to be added again under Settings → 3D packs. No reducer
+change: everything is worked out from a 0.9.1 file.
+
+- **Shapes** (`omenShapes.ts`, pure, 8 tests), from the bundle's own records.
+  The page reads most of Omen from the replay's effects and movement table,
+  which the bundle does not keep, so their moments are found from the actors,
+  the casts, his track and the game's own timings. `darkcover`
+  (`Projectile_Wraith_4_Smoke`, then `Zone_Wraith_4_Smoke`): the orb's flight
+  to where it stops, 993 ms before the zone opens; the orb gone 500 ms after
+  the open; the smoke's 16 s; its sink (`fall`, made by `sinkOf`): still for
+  440 ms, then 2.45 m/s² up to 2.49 m/s (the page's own curve, within 2.4 cm
+  of its 6,699 rows), to 0.65 m over the players' feet under the spot.
+  `paranoia` (`…_NearsightMissile`): its straight 1.5 s flight; who it
+  Nearsighted is found by geometry (the bundle's `blinds` keep flashes only):
+  each player but Omen whose middle comes within 4.25 m of the missile's,
+  ahead of it, until 2 s after. `step` (no actor): the C cast 8 ms before the
+  depart, the arrival 711 ms later as the jump in his track, the destination
+  turned to face him, its mark for 1.5 s, the equip from his weapon turning to
+  the Step; with no jump the Step was cut (killed or suppressed) and its
+  destination is guessed at its 14.95 m reach the way he looked (`guessed`).
+  `shadows` (no actor): his ultimate points dropping to nothing at the depart,
+  the swap for the shade 1,513 ms later (the jump to where he arrives), back
+  2.5 s after; the map's mark at the arrival for 3.5 s. A Step's or ultimate's
+  shape hides no 2D symbol (no actor stands for it); the cast's own symbol on
+  Omen stays, as Hunter's Fury's does.
+- **Omen** (`omen.js`): the page's draws, materials and pools, unchanged, the
+  page's globals swapped for the effects kit's by a script
+  (`C:\Claude-tools\map-3d\checks\gen_omen_app.py`), then the app's glue. The
+  shade, which the page draws in his pawn's place, is the page's own code,
+  drawn from the shape (his path and facing) from the swap to its end, not
+  once he is dead. The page's tint of his pawn (hidden through the Step,
+  darkened before the ultimate's swap) is left out: the app's player figures
+  are the stage's and stay as they are. A cut Step's puff at the depart draws
+  only while he is alive. The kit gains twelve sheets (`SHEETS.om*`); the
+  layer hands the stage to Omen.
+- **Dark Cover's rest from the map.** On stairs and slopes the game's trace
+  finds a floor under the players' feet, up to 0.46 m lower, so the shape's
+  own rest stands high there. Omen's layer sets it again from the stage's
+  walked floor under the spot (`stage.ground`, plus `OMEN_TIMES.groundRest`,
+  0.54 m, with the same sink), worked out once per shape without writing into
+  it: the page's 57 smokes within 0.9 cm (median), 7 cm for 90 % and 0.12 m at
+  most (from the players' feet: 3 cm, 35 cm, 0.46 m; from the floor traced
+  down under the spot: four smokes 3.5 to 5.2 m off, on roofs).
+- **A pack without Omen's** parts: Omen keeps his 2D symbols, the console says
+  so once, and the other agents still draw.
+
+**Checked** on 2026-12-11, Corrode 2c2bf382 and 1ff100de. The shapes against
+the page's files (`C:\Claude-tools\map-3d\checks\omen_shapes_vs_page.ts`): all
+97 pair up (57 Dark Covers, 13 Paranoias, 25 Steps, 2 ultimates). Dark Covers
+on the page's times (the stop within 5 ms), their spot within 0.008 m, flights
+within 0.24 m; Paranoia's flights within 0.005 m, its hits the page's 11, the
+same players, starting within 29 ms and ending within 76 ms; Steps depart
+within 1 ms, arrive within 4 ms and end their depart within 13 ms, their feet
+within 0.06 m, destinations within 0.12 m and turned within 2.04°, paths within
+0.26 m (one equip 2.27 s off, the page's own error: round 18 of 2c2bf382); the
+ultimates within 5 ms, the feet within 0.006 m, the arrival within 0.07 m, the
+mark 0.75 m off (the arrival is used). In the dev server, the app's own stage,
+ability layer and packs (imported by the app's own code into a throwaway
+browser profile, signed out) beside the page at the same match time, eye and
+direction, blur off on both, 35 moments of rounds 1, 2, 3, 5, 7, 8, 11, 13, 15
+and 19: Dark Cover in flight, hovering, forming, open, sinking, landed, its end
+warning, its outro, from above and the other team's; Paranoia's cast, flight,
+hit, Nearsight, end, from above and the other team's; the Step's aim, sink,
+mark, rise, after, a short one, a cut one and the other team's; the ultimate's
+orb in hand, the darkening, the vanish, the shade, the swap, the arrival, from
+above and round 7's: the same models, colours, sizes and places, the shade
+included (`VAL-Master-Plays/screenshots/2026-12-11-omen-*-app-vs-page.jpg`, one
+sheet per ability); no error, 117 to 136 frames a second. The page also draws
+players and the other agents' abilities; this check drew Omen's alone. Every
+Omen cast of the saved matches (1,097 in 25 of 85 files: 738 Dark Covers, 172
+Paranoias, 153 Steps, 34 ultimates) drawn every 40 ms over its life with a
+stand-in for the stage and the effects kit: no throw, no position, size or
+colour that is not a number, every pool used but `omGlowTex` (the page's too).
+`npm test` 817 pass, `tsc -b` clean, ESLint clean, the production build clean.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

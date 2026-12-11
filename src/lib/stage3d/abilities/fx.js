@@ -126,6 +126,8 @@ export function ribbonGeometry(n) {
 export const SHEETS = {
   spark: [4, 4], arm: [7, 3], loop: [3, 3], branch: [1, 4], spikes: [1, 3, 'a'], mdImpact: [3, 2, 'a'],
   fdFlare: [1, 1], fdRing: [1, 1], fdBeam: [1, 1], fdPoof: [4, 2], fdPuff: [4, 3, 'a'], fdInk: [4, 4], fdGlob: [4, 4, 'a'], fdBite: [3, 3], fdGeyser: [8, 2, 'a'],
+  omRadial: [3, 3], omCollapse: [4, 3, 'a'], omEther: [5, 4, 'a'], omRawEther: [4, 4], omAsh: [2, 2], omEmber: [2, 2], omBurst: [8, 2, 'a'], omSpark: [4, 4],
+  omSparkle: [2, 2], omTri: [1, 1], omGlowTex: [1, 1], omBlast: [1, 1],
 };
 
 /**
