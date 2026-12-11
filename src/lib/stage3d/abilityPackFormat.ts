@@ -33,7 +33,8 @@ export interface AbilityModelBone {
   at: [number, number, number]
 }
 
-export type AbilityModelPartName = 'ref' | 'uv' | 'indices' | 'bone'
+/** A model's arrays; `pose.<name>` is a baked pose (the Prowler's run, leap, bite): every vertex's place per frame, f32 × 3. */
+export type AbilityModelPartName = 'ref' | 'uv' | 'indices' | 'bone' | `pose.${string}`
 
 export interface AbilityModel {
   /** The game's path of the mesh. */
@@ -45,7 +46,7 @@ export interface AbilityModel {
   materials: string[]
   bones?: AbilityModelBone[]
   animations?: unknown[]
-  /** Where each array lies: a name in the header's `files`. `bone` only on a skinned model. */
+  /** Where each array lies: a name in the header's `files`. `bone` only on a skinned model, `pose.<name>` only on a posed one. */
   parts: Partial<Record<AbilityModelPartName, string>> & { ref: string; uv: string; indices: string }
 }
 
@@ -80,7 +81,7 @@ export interface AbilityPackHeader {
 }
 
 /** Bytes per vertex (ref, uv, bone) or per index (indices) of each model array. */
-const PART_SIZE: Record<AbilityModelPartName, [number, 'verts' | 'indices']> = {
+const PART_SIZE: Record<'ref' | 'uv' | 'indices' | 'bone', [number, 'verts' | 'indices']> = {
   ref: [12, 'verts'],
   uv: [8, 'verts'],
   indices: [4, 'indices'],
@@ -123,7 +124,12 @@ export function parseAbilityPackHeader(json: string, fileSize: number): AbilityP
     if (!model.parts?.ref || !model.parts.uv || !model.parts.indices) throw new Error(`The pack's ${name} model has no mesh.`)
     for (const [partName, key] of Object.entries(model.parts) as Array<[AbilityModelPartName, string]>) {
       const part = inside(key, `${name} ${partName}`)
-      const [size, per] = PART_SIZE[partName] ?? [0, 'verts']
+      if (partName.startsWith('pose.')) {
+        const frame = model.verts * 12
+        if (!(part.bytes > 0 && part.bytes % frame === 0)) throw new Error(`The pack's ${name} ${partName} has the wrong size for its model.`)
+        continue
+      }
+      const [size, per] = PART_SIZE[partName as keyof typeof PART_SIZE] ?? [0, 'verts']
       if (part.bytes !== model[per] * size) throw new Error(`The pack's ${name} ${partName} has the wrong size for its model.`)
     }
     const triangles = model.sections.reduce((sum, s) => sum + s.triangles, 0)

@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, then Chamber
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, then Fade
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2128,8 +2128,8 @@ them: the game's own models out of the abilities pack (§2.38), the effects
 round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
-Ruse third, Cypher fourth, Reyna's Leer fifth and Chamber sixth (at the end
-of this section); each next agent follows the same way; players at their heights are
+Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
+Meddle seventh and Fade eighth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2449,6 +2449,154 @@ the saved matches (1,382 in 32 files) drawn every 40 ms over its life with
 a stand-in for the stage and the effects kit: no throw, no position, size or
 colour that is not a number; no errors in the dev server. `npm test` 795
 pass, `tsc -b` clean, ESLint clean on the changed files.
+
+**Clove's Meddle, the seventh** (2026-12-10, branch `feature/meddle-3d`). The
+page's Meddle (his look passed 2026-12-10), the first ability on Corrode
+(match 2c2bf382). Six new models in the pack (`meddle-orb`, `meddle-half`,
+`meddle-dome-inner`, `meddle-spike`, `meddle-butterfly`, drawn, and
+`meddle-orb-inner`, exported but drawn by neither side) and 14 new roles: the
+colour rows `mdBubbleLut`, `mdLut`, `mdBeltLut` and `mdSmokeLut` (read without
+mipmaps, as the page does), the belt's layers `mdTop` and `mdSwirl`, the waves
+`mdWaves` and `mdHud`, the ground ring `mdDecal`, the smoke and flash sheets
+`mdSmoke` and `mdImpact`, the sparkles `mdSparkle`, and the noises `mdNoise`
+and `mdDissolve`. The pack is now 20.9 MB, 56 models, 92 textures, 58 roles;
+it has to be added again under Settings → 3D packs. No reducer change:
+reducer 0.9.1 already keeps the projectile's height, `flight` and `pop`.
+
+- **Shapes** (`meddleShapes.ts`, pure, 4 tests), the page exporter's Meddle
+  part from the bundle's own records. `meddle`
+  (`Projectile_Smonk_DecayNade_C`): its flight, bounces included, filled every
+  10 ms by Raze's `fillFlight` to where it lies (the explode indicator's spot
+  and time, `pop`); it lies there 0.5 s (FuseTimer) and bursts as the
+  projectile closes; `gone` when its burst's actor
+  (`GameObject_Smonk_Q_DecayExplosion_C`, the same owner, starting within
+  30 ms of the burst) closes, 10 s on. Without `pop` it lies at the burst's
+  spot (or its last sample) from 0.5 s before the burst. Its side is the
+  thrower's team. Both records belong to the shape, so neither 2D symbol is
+  drawn while the layer draws it, as on the page: the burst's look lasts
+  2.6 s, and the game draws nothing there after it (the decay is on the
+  players).
+- **Meddle** (`meddle.js`): the page's draws, its ten materials (the orb, the
+  belt, the ribbon, the dome, its inside, the ground ring, the smoke, the
+  butterflies, the sparkles, the spikes) and its floor ring, unchanged. In
+  flight: the orb and its belt, the 0.45 s ribbon (the enemy's half-way to
+  red) and the bloom in its first second. On the floor: the orb and belt
+  swelling, five spikes, the bloom and the violet disc. The burst: the flash,
+  the blue bloom, the dark disc, the dome dissolving with its inside tinted,
+  the spiky ring, the smoke, ten sparkles and 26 butterflies. The flash is a
+  new sheet in the kit (`SHEETS.mdImpact`, 3 × 2, its shape in alpha). The
+  ribbon starts at the track's first row, on the 10 ms grid (up to 9 ms after
+  the throw).
+- **A pack without Meddle's** parts: Meddle keeps its 2D symbols, the
+  console says so once, and Clove's Ruse still draws (each set of parts is
+  loaded on its own).
+
+**Checked** on 2026-12-10, Corrode 2c2bf382. The shapes against the page's
+files: all 6 pair up (rounds 5, 6, 7, 9, 14 and 19, all the enemy's), lying
+within 0.007 m of the page's spot, with the landing, burst and end times equal
+and the same samples. In the dev server, the app's own stage, ability layer
+and packs (imported by the app's own code into a throwaway browser profile,
+signed out) beside the page at the same match time, eye and direction, 16
+moments of rounds 5, 7, 14 and 19: in flight and its whole arc, lying, the
+disc spreading, the flash, the dome, the dome from above, the smoke, the
+butterflies and the last of them, at the board's distance, round 19's burst,
+round 14 lying and bursting, and round 5's inside Clove's own Ruse: the same
+models, colours, sizes and places
+(`VAL-Master-Plays/screenshots/2026-12-10-meddle-app-vs-page.jpg`). Sparkles
+and butterflies fall in other places, as each side seeds them its own way.
+The page's flight close-up has the orb out of focus; with the blur off on
+both sides the two are the same. Its close-up of the orb lying (1.1 m under
+the stage's aim height, 6.1 m on Corrode) cannot be framed in the app, so
+that moment was taken from 60° above on both. Every Meddle of the saved
+matches (350 in 50 files) drawn every 40 ms over its life with a stand-in for
+the effects kit: no throw, no position, size or colour that is not a number;
+no errors in the dev server. `npm test` 800 pass, `tsc -b` clean, ESLint
+clean on the changed files.
+
+**Fade, the eighth** (2026-12-11, branch `feature/meddle-3d`, beside
+Meddle). The page's Haunt, Seize, Prowler and Nightfall (his look passed at
+the second take, 2026-12-11), on Corrode (match 2c2bf382) like Meddle. 39
+new models in the pack (37 drawn; `fade-seize-ink-attach` and
+`fade-seize-radial-cylinder` exported but drawn by neither side) and 36 new
+roles (`fd*`: the colour rows `fdLut` and `fdFoeLut`, read without mipmaps,
+the noises, masks and sheets, the stain's six textures, the Prowler's
+textures). A model part is new: `pose.<name>`, a baked animation (float32,
+frames × vertices × 3), the Prowler's run (57 frames), leap (11) and bite
+(15); the pack's reader takes one only when it holds whole frames of the
+model, and `loadAbilityAssets` hands them over as `models[name].poses`. The
+pack is now 43.5 MB, 95 models, 198 textures, 94 roles, 22 abilities; it has
+to be added again under Settings → 3D packs. No reducer change: everything
+is worked out from a 0.9.1 file.
+
+- **Shapes** (`fadeShapes.ts`, pure, 8 tests), from the bundle's own records.
+  `haunt` (`…_Divebomb_C`): the flight filled every 10 ms to where it
+  landed, 492 ms before its eye actor (`…_LoSReveal_Source_Reactivate_C`, the
+  same owner, the one starting nearest the orb's end) comes up; the floor
+  3.32 m under the eye; `shot` when the eye closes before 1.49 s, else
+  `timeout` (or `round` when it never closes); dropped in flight when its
+  sideways speed falls away (the drop from its fall, or 10 ms on when it
+  bounced); who it saw from `allReveals` (`haunt`, starting 250 ms after the
+  eye at the earliest, without the game's 0.7 s hold), each with a 12 s
+  Terror Trail. `seize` (`…_TetherGrenade_SphereExpansion_C`): its zone
+  (`Tether_SphereExpansion`) opens within 60 ms of the orb's end; held when
+  the zone outlives the 891 ms fizzle by 300 ms; caught: the other team alive
+  within 6.58 m of it 0.7 s after it lands (else the nearest within 12 m),
+  from the fizzle time to the zone's end; a dropped Seize lands at the height
+  its flight ended (the zone actor sits under the floor). `prowler`
+  (`…_WolfHound_C` pawn): its path from the pawn's samples, a centripetal
+  Catmull-Rom every 10 ms facing its own yaw; `shot` when its last hit is
+  within 30 ms of its end, else `bite` when someone of the other team stands
+  within 2.5 m (and 2 m of height) 148 ms before the end (the leap 750 ms
+  before), else `gone`; the bitten enemy's Nearsight 2.75 s. `nightfall`
+  (`X_WaveForm`): where Fade cast it and her aim; each enemy alive in one of
+  its ten 4 m zones (±10 m across, ±9 m of height) as that zone goes off,
+  425 ms after the cast and 325 ms apart, with an 8 s Terror Trail.
+- **Fade** (`fade.js`): the page's draws, its 17 materials and the
+  reveal's, and its pools, unchanged, the page's globals swapped for the
+  effects kit's by a script
+  (`C:\Claude-tools\map-3d\checks\gen_fade_app.py`), then the app's glue.
+  The Prowler is its own copy of the creature per mesh, its positions and
+  normals posed each frame from the baked run, leap and bite; its tail a tube
+  of its own with a twin in the pre-pass. The Haunt's mark is the page's
+  reveal shell (as Recon's), drawn by Fade's layer; the app's tokens only
+  show Recon's reveals. The kit gains `preBlack` (the solid pieces' twins)
+  and nine sheets (`SHEETS.fd*`).
+- **Nightfall's stain** is a pass of the stage's own (`mapStage.js`): the
+  map's mesh again, and a sheet over each cap following it, each with a twin
+  in the pre-pass, made once when Fade's layer asks (`layerKit.stainPass`)
+  and drawn only while a stain is on (`layerKit.stain`, two at once). In its
+  48 × 20 m box: the zone mask as far as the zones have burst, the henna laid
+  on each surface from the side it faces and flowing along the lane, the
+  glowing front, the rim, and the cells it dissolves by; what the map's pass
+  cuts away (above the cut, the cut-out leaves) it leaves too. The kit also
+  gains `ground` (the walked floor, for the Prowler's shadow and the geysers).
+- **A pack without Fade's** parts: Fade keeps her 2D symbols, the console
+  says so once, and the other agents still draw.
+
+**Checked** on 2026-12-11, Corrode 2c2bf382. The shapes against the page's
+files: all 69 pair up (24 Haunts, 14 Seizes, 29 Prowlers, 2 Nightfalls).
+Haunts land within 11 ms, their eyes and floors within 0.007 m, flights
+within 0.16 m, reveals within 5 ms; Seizes land and end on the page's times,
+within 0.007 m, the caught enemy within 0.03 m (four flights end up to 1 m
+off in their last 50 ms, a bounce off a wall after the last sample, and one
+drop 32 ms before landing is missed); Prowlers end, bite and blind within
+1 ms and leap within 5 ms, their run within 0.10 m and 2.9° for 95 % of it;
+Nightfall's spot within 0.005 m, its aim within 0.04°, its hits within 1 ms.
+In the dev server, the app's own stage, ability layer and packs (imported by
+the app's own code into a throwaway browser profile, signed out) beside the
+page at the same match time, eye and direction, blur off on both, 24 moments
+of rounds 1, 3, 5, 6, 8, 14 and 20: the Haunt in flight, landed, its root,
+the head, shot, the marks and a time-out; the Seize in flight, its burst, the
+zone, held, the tether and a fizzle; the Prowler's spawn, run, tail, bite,
+end and Nearsight; Nightfall's start, zones, geysers, walls and round 20's:
+the same models, colours, sizes and places
+(`VAL-Master-Plays/screenshots/2026-12-11-fade-*-app-vs-page.jpg`, one sheet
+per ability). The page also draws players and the other agents' abilities;
+this check drew Fade's alone. Every Fade cast of the saved matches (2,687 in
+52 of 85 files) drawn every 40 ms over its life with a stand-in for the stage
+and the effects kit: no throw, no position, size or colour that is not a
+number, every pool used but the beam's (the page's too). `npm test` 809
+pass, `tsc -b` clean, ESLint clean, the production build clean.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

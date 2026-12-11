@@ -121,9 +121,12 @@ export function ribbonGeometry(n) {
   return g;
 }
 
-// The sheets: columns, rows, and the channel that holds the shape (Raze's spikes keep it in alpha; Sova's
-// Shock Bolt lightning is the others).
-export const SHEETS = { spark: [4, 4], arm: [7, 3], loop: [3, 3], branch: [1, 4], spikes: [1, 3, 'a'] };
+// The sheets: columns, rows, and the channel that holds the shape (Raze's spikes and Meddle's flash keep it in
+// alpha; Sova's Shock Bolt lightning is the others).
+export const SHEETS = {
+  spark: [4, 4], arm: [7, 3], loop: [3, 3], branch: [1, 4], spikes: [1, 3, 'a'], mdImpact: [3, 2, 'a'],
+  fdFlare: [1, 1], fdRing: [1, 1], fdBeam: [1, 1], fdPoof: [4, 2], fdPuff: [4, 3, 'a'], fdInk: [4, 4], fdGlob: [4, 4, 'a'], fdBite: [3, 3], fdGeyser: [8, 2, 'a'],
+};
 
 /**
  * The kit, made once per layer from the stage's (`StageLayerKit`) and the pack's assets: the
@@ -362,7 +365,7 @@ export function createFx(stage) {
   }
 
   return {
-    untone, untoneHeld, sun, grown: stage.grown, square, cylinder, sphere, eyeRight, eyeUp, eyeBack, eyeAt,
+    untone, untoneHeld, sun, grown: stage.grown, square, cylinder, sphere, eyeRight, eyeUp, eyeBack, eyeAt, preBlack,
     modelMaterial, tintMaterial, overlay, spriteMaterial, glowMaterial, tintGlowMaterial,
     pool, hasPool, simplePool, modelPool, take, place, placeModel, putAway, begin,
     screenAngle, facingSquare, sprite, glow, ball, arm, ribbon, keep, dispose,

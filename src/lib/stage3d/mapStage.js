@@ -15,7 +15,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, Discard, uniform, uniformArray, attribute, texture, textureLoad, texture3D, vec2, vec3, vec4, ivec2, float, int,
-  mix, clamp, smoothstep, max, min, dot, cross, normalize, dFdx, dFdy, frontFacing, positionWorld, select, abs, sqrt, floor,
+  mix, clamp, smoothstep, max, min, pow, dot, cross, normalize, dFdx, dFdy, frontFacing, positionWorld, select, abs, sqrt, floor,
   fract, sin, round, luminance, screenUV, screenSize, pass, renderOutput, sRGBTransferEOTF, time,
   sign, reference, convertToTexture, perspectiveDepthToViewZ, mrt, output, positionView, cubeTexture, atan, step,
 } from 'three/tsl';
@@ -534,6 +534,138 @@ export async function createMapStage(canvas, pack, options = {}) {
       sonarUse.array[i].x = slot;
     }
     sonarWaves.length = 0;
+  }
+
+  // ── Fade's Nightfall stain (BH_Wave_TriPlanar_Decals, BH_X_HennaDecal_AlphaControl) ──────────
+  // The game projects it as a decal on every surface in a box 48 m along the lane (7 m behind the actor to 41 m ahead),
+  // 20 m wide and ±22 m high, so floors and walls take it alike. Here it is a pass of its own over the map's own surfaces
+  // (the same mesh, the same cut), made when the ability layer first asks for it (`layerKit.stainPass`): the stain's
+  // outline (BH_ShadowZone_Mask) as far as the zones have burst, the henna (BH_ShadowHenna_Grayscale) laid on each
+  // surface from the side it faces and flowing on along the lane, the glowing front (BH_LeadingEdge) running out with
+  // the zones, the rim (BH_ShadowZone_BorderMask), and the cells it dissolves by (Smoke_Dissolve_2). Two at once (one
+  // per team); drawn only while one is on. As the 3D page's (C:\Claude-tools\map-3d\index.html, passed 2026-12-11).
+  const STAINS = 2;
+  const stainVec = (x, y, z, w) => uniformArray(Array.from({ length: STAINS }, () => new THREE.Vector4(x, y, z, w)), 'vec4');
+  const stainAt = stainVec(0, 0, -1e4, -99);   // the actor, the front (m ahead)
+  const stainDir = stainVec(1, 0, 0, 0);       // forward, alpha, dissolve
+  const stainEdge = stainVec(0, 0, 0, 0);      // the front's colour, lit
+  const stainLine = stainVec(0, 0, 0, 0);      // the henna's colour, flow (m)
+  const stainDeep = stainVec(0, 0, 0, 0);      // the ink's colour
+  /** This frame's stains (the ability layer adds them), onto the pass's uniforms; the pass shown only while there are any. */
+  const stains = [], stainMeshes = [], stainMaterials = [];
+  function stainApply() {
+    for (let i = 0; i < STAINS; i++) {
+      const s = stains[i];
+      if (!s) { stainAt.array[i].set(0, 0, -1e4, -99); stainDir.array[i].z = 0; continue; }
+      stainAt.array[i].set(...s.at, s.front);
+      stainDir.array[i].set(s.fx[0], s.fx[1], s.alpha, s.dissolve);
+      stainEdge.array[i].set(...s.edge, s.lit);
+      stainLine.array[i].set(...s.line, s.flow);
+      stainDeep.array[i].set(...s.deep, 0);
+    }
+    for (const m of stainMeshes) {
+      m.visible = stains.length > 0 && (!m.userData.of || m.userData.of.visible);
+      if (m.userData.of) m.position.copy(m.userData.of.position);
+    }
+    stains.length = 0;
+  }
+  /** What the map's own pass leaves out (outside the map, under it, above the cut, the cut-out leaves): the stain leaves it too. */
+  function mapCutOnly(p) {
+    const uv = vec2(p.x.mul(100).mul(U.transform.x).add(U.transform.z), p.y.mul(100).mul(U.transform.y).add(U.transform.w));
+    Discard(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)).or(p.z.lessThan(U.under)));
+    const raw = textureLoad(cutTex, ivec2(clamp(floor(vec2(uv.x, uv.y.oneMinus()).mul(GRID)), 0, GRID - 1))).r;
+    const playable = raw.lessThan(OUTSIDE * 0.5);
+    const height = select(playable, raw, raw.sub(OUTSIDE));
+    const whole = select(playable, U.roofsOnly.greaterThan(0.5), U.town.greaterThan(0.5));
+    const roof = attribute('aNormal', 'vec4').w.greaterThan(0.5);
+    const raise = select(playable, U.raise, float(0));
+    const goneWhole = playable.and(roof).and(p.z.greaterThan(height)).and(U.all.lessThan(0.5));
+    const goneCut = p.z.greaterThan(height.add(raise)).or(playable.and(roof).and(p.z.greaterThan(height)));
+    Discard(select(whole, goneWhole, goneCut));
+    const vUV = attribute('aUV', 'vec2'), dx = dFdx(vUV), dy = dFdy(vUV), L = round(attribute('aLayers', 'vec2').x);
+    const first = select(L.lessThan(BIG), texture(bigTex, vUV).depth(int(min(L, BIG - 1))).grad(dx, dy), texture(smallTex, vUV).depth(int(max(L.sub(BIG), 0))).grad(dx, dy));
+    Discard(floor(attribute('aColor2', 'vec4').a.mul(255).add(0.5)).greaterThan(254.5).and(first.a.lessThan(0.33)));
+  }
+  /** What a cut wall's top at `band` leaves out (as flatColour): the stain is laid on the caps too, as the game's on the walls' tops. */
+  const capCutOnly = band => p => {
+    const uv = vec2(p.x.mul(100).mul(U.transform.x).add(U.transform.z), p.y.mul(100).mul(U.transform.y).add(U.transform.w));
+    Discard(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)));
+    const raw = textureLoad(cutTex, ivec2(clamp(floor(vec2(uv.x, uv.y.oneMinus()).mul(GRID)), 0, GRID - 1))).r;
+    const playable = raw.lessThan(OUTSIDE * 0.5);
+    Discard(abs(select(playable, raw, raw.sub(OUTSIDE)).sub(band)).greaterThan(0.01).or(playable.not()));
+    Discard(texture3D(solidTex, vec3(uv.x, uv.y.oneMinus(), capStop.add(0.5).div(S.solid.layers))).r.lessThan(0.42));
+  };
+  /**
+   * The stain pass's material: the map's surfaces, the stain on them (premultiplied: its ink over the map, its front's
+   * light added). `pre`: its twin in the pre-pass, the ink alone over the surfaces' own colour there, so the bounce light
+   * the GI lays on that colour stays off the stain (else it lights the ink back up, a lilac veil).
+   */
+  function stainMaterial(maps, clip, pre) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true });
+    m.depthFunc = THREE.LessEqualDepth; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
+    m.colorNode = Fn(() => {
+      const p = positionWorld;
+      clip(p);
+      const inside = i => {
+        const at = stainAt.element(i), dir = stainDir.element(i), d = p.sub(at.xyz);
+        const along = d.x.mul(dir.x).add(d.y.mul(dir.y)), across = d.y.mul(dir.x).sub(d.x.mul(dir.y));
+        return along.greaterThan(-7).and(along.lessThan(41)).and(abs(across).lessThan(10)).and(abs(d.z).lessThan(22)).and(dir.z.greaterThan(0.001));
+      };
+      const second = inside(1), pick = v => select(second, v.element(1), v.element(0));
+      const at = pick(stainAt), dir = pick(stainDir), edge = pick(stainEdge), line = pick(stainLine), deep = pick(stainDeep);
+      const d = p.sub(at.xyz);
+      const along = d.x.mul(dir.x).add(d.y.mul(dir.y)), across = d.y.mul(dir.x).sub(d.x.mul(dir.y));
+      const box = step(-7, along).mul(step(along, 41)).mul(step(abs(across), 10)).mul(float(1).sub(smoothstep(19, 22, abs(d.z)))).mul(dir.z);
+      // Its outline (the rounded end ahead), as far as the zones have burst: the front ragged by the cells.
+      const st = vec2(clamp(across.div(20).add(0.5), 0.002, 0.998), clamp(float(41).sub(along).div(48), 0.002, 0.998));
+      const zone = texture(maps.zone, st).r, rim = texture(maps.border, st).r;
+      const cells = texture(maps.cells, vec2(along, across).div(7)).r;
+      const ahead = along.sub(at.w).add(cells.sub(0.5).mul(1.4));
+      const reached = float(1).sub(smoothstep(-0.25, 0.05, ahead));
+      // It dissolves cell by cell over its last two thirds: the cells ranked (Smoke_Dissolve_2 is mostly dark: a fifth of
+      // its texels are below 0.1, half below 0.21) so each share of the dissolve takes that share of the stain, cut clean
+      // (a soft cut leaves a thin veil that the tone curve turns lilac), with a thin edge of the henna's colour along each hole.
+      const rank = pow(clamp(cells.div(0.45), 0, 1), 0.8).add(0.03);
+      const keep = smoothstep(dir.w, dir.w.add(0.03), rank);
+      const burn = keep.sub(smoothstep(dir.w.add(0.03), dir.w.add(0.07), rank)).mul(step(0.02, dir.w));
+      // The henna on each surface from the side it faces (world-aligned, a tile 4.5 m), flowing on along the lane, warped slowly.
+      const nrm = abs(normalize(cross(dFdx(p), dFdy(p))));
+      const w = nrm.mul(nrm).mul(nrm).mul(nrm), ws = w.div(w.x.add(w.y).add(w.z).add(1e-4));
+      const warp = texture(maps.flow, p.xy.div(11)).rg.sub(0.5).mul(0.3);
+      const q = p.sub(vec3(vec2(dir.x, dir.y).mul(line.w), 0)).div(4.5);
+      const henna = texture(maps.henna, vec2(q.y, q.z.negate()).add(warp)).r.mul(ws.x)
+        .add(texture(maps.henna, vec2(q.x, q.z.negate()).add(warp)).r.mul(ws.y))
+        .add(texture(maps.henna, q.xy.add(warp)).r.mul(ws.z));
+      const a = zone.mul(reached).mul(keep).mul(box);
+      // Its layers over the map, as the game's mixes: the ink, the henna in it, the rim, the dissolving edge; the front's light added.
+      const layers = [[untoneHeld(deep.xyz), a.mul(0.94)], [untoneHeld(line.xyz), smoothstep(0.3, 0.75, henna).mul(a).mul(0.85)],
+        [untoneHeld(edge.xyz), smoothstep(0.35, 1, rim).mul(a).mul(0.4)], [untoneHeld(line.xyz), burn.mul(zone).mul(reached).mul(box).mul(0.8)]];
+      let colour = vec3(0), alpha = float(0);
+      for (const [c, k] of layers) { colour = c.mul(k).add(colour.mul(k.oneMinus())); alpha = k.add(alpha.mul(k.oneMinus())); }
+      const lead = texture(maps.lead, vec2(0.5, clamp(ahead.div(10).add(0.5), 0.002, 0.998))).r.mul(edge.w).mul(zone).mul(box);
+      const glow = untoneHeld(edge.xyz).mul(lead).mul(0.85);
+      Discard(alpha.add(lead).lessThan(0.002));
+      if (pre) return vec4(0, 0, 0, alpha);
+      return vec4(colour.add(glow), alpha);
+    })();
+    stainMaterials.push(m);
+    return m;
+  }
+  /**
+   * The stain pass, once its textures are in (`maps`: henna, zone, border, lead, cells, flow): the map's own mesh again,
+   * and a sheet over each cap (following it up and down); each with its twin in the pre-pass. Made once.
+   */
+  function makeStain(maps) {
+    if (stainMeshes.length) return;
+    const put = (geo, clip, of) => {
+      for (const pre of [false, true]) {
+        const m = new THREE.Mesh(geo, stainMaterial(maps, clip, pre));
+        m.frustumCulled = false; m.visible = false; m.renderOrder = -1; m.userData.of = of;
+        (pre ? aoScene : scene).add(m); stainMeshes.push(m);
+      }
+    };
+    put(geometry, mapCutOnly, null);
+    for (const cap of caps) put(sheet, capCutOnly(cap.userData.band), cap);
   }
 
   // ── Caps and lids (FLAT_FS): a level sheet per height the cut can have ──────
@@ -1209,6 +1341,11 @@ export async function createMapStage(canvas, pack, options = {}) {
     tilt: () => view.tilt, cutAt, slice,
     // The map's faces, for what sits on them (Cypher's Spycam, cage and hat).
     nearestFace, floorUnder,
+    // The walked floor under a point (Fade's Prowler's shadow, Nightfall's geysers).
+    ground: groundAt,
+    // Fade's Nightfall stain: its pass made once with its textures, then up to two stains a frame.
+    stainPass: makeStain,
+    stain: s => { if (stains.length < STAINS) stains.push(s); },
   };
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {
@@ -1231,6 +1368,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     for (const listener of frameListeners) listener();
     for (const layer of layers) layer.update();
     sonarApply();
+    stainApply();
     waterMesh.visible = hasSea && settings.water && view.tilt > 0.01;
     for (const twin of aoSheets) { twin.visible = twin.userData.of.visible; twin.position.copy(twin.userData.of.position); }
     aoWater.visible = waterMesh.visible;
@@ -1367,7 +1505,7 @@ export async function createMapStage(canvas, pack, options = {}) {
       layers.clear();
       geometry.dispose(); sheet.dispose(); waterMesh.geometry.dispose();
       for (const t of [bakeTex, plainTex, bigTex, smallTex, cutTex, solidTex, shore.t]) t.dispose();
-      for (const m of [...Object.values(mapMaterials), ...flatMaterials, waterMaterial, aoWater.material, sightMaterial]) m.dispose();
+      for (const m of [...Object.values(mapMaterials), ...flatMaterials, ...stainMaterials, waterMaterial, aoWater.material, sightMaterial]) m.dispose();
       for (const rt of sonarSights) rt.dispose();
       for (const rt of targets) rt.dispose();
       pipeline.dispose?.();
