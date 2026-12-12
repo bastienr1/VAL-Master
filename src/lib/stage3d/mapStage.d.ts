@@ -160,6 +160,19 @@ export interface StageLayerKit {
   /** The walked floor under a point (m), from the pack's ground grid; null off the map or off the playable floor. */
   ground(x: number, y: number): number | null
   /**
+   * Whether something solid stands on the walked floor at a point, from `over` m up (a wall, a crate, a low wall), from the
+   * pack's solid layers; true too where no floor is walked. Phoenix's Hot Hands ends its fire there.
+   */
+  blocked(x: number, y: number, over: number): boolean
+  /**
+   * The drawn floor round a point, on a grid of `step` m out to `reach` m: at each node the highest face of the map no more
+   * than `most` m over the height `walked(i, j)` gives there (undefined where nothing is wanted), else that height. The first
+   * call sorts the map's triangles (about 0.1 s): make one while the layer loads, with a reach of 0. Keep the answer.
+   */
+  drawnFloor(
+    x: number, y: number, reach: number, step: number, walked: (i: number, j: number) => number | undefined, most: number,
+  ): (i: number, j: number) => number | undefined
+  /**
    * Fade's Nightfall stain over the map's surfaces: its pass, made once from its textures (three's textures: the henna,
    * the zone and border masks, the leading edge, the cells and the flow map).
    */

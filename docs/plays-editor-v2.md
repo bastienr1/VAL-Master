@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, then Omen
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, then Phoenix
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth and Omen ninth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth and Phoenix tenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2683,6 +2683,78 @@ Paranoias, 153 Steps, 34 ultimates) drawn every 40 ms over its life with a
 stand-in for the stage and the effects kit: no throw, no position, size or
 colour that is not a number, every pool used but `omGlowTex` (the page's too).
 `npm test` 817 pass, `tsc -b` clean, ESLint clean, the production build clean.
+
+**Phoenix, the tenth** (2026-12-12, branch `feature/phoenix-3d`, from main
+1c5b7d9). The page's Blaze, Hot Hands, Curveball and Run it Back (his look
+passed at the first take, 2026-12-12), on Corrode, match 2c2bf382, Phoenix on
+the other team. Seven new models in the pack (four drawn: the Curveball's orb
+and shell, the two fire rings of his return) and 35 new roles (`px*`: the
+flame sheets, the stars, the curtain's smoke and cracks, the pool's lines,
+cells and flames, the comet). The pack is now 59.5 MB, 135 models, 357
+textures, 159 roles, 30 abilities; it has to be added again under Settings →
+3D packs. No reducer change: everything is worked out from a 0.9.x file.
+
+- **Shapes** (`phoenixShapes.ts`, pure, 12 tests), from the bundle's own
+  records. `blaze` (the wall manager and its fireball): the fireball straight,
+  the curtain from its end, one point each 1.25 m (the bundle keeps no height
+  for them), sinking 2 s before the actor ends. `hothands` (the throw and its
+  patch): it stops in the air 1.5 s after the throw or when he presses again,
+  falls straight (50 m/s²) and bursts at its `pop`. `curveball`: the bundle
+  keeps only the start, the turn and where it flashed, so its path is the one
+  curve every throw follows (`CURVE`, the median of the page's 15 that met no
+  wall), longer as he runs faster, mirrored for the right, held where a wall
+  held it; whom it blinded from `blinds`. `runitback` (the marker): it ran
+  out, he was killed (no kill is recorded: his health is full again 1.01 s
+  before the marker closes) or the round was over first. `healed`, on Blaze
+  and Hot Hands: his own fire on him for 8 s from when he touches it, found
+  from his track (within 0.78 m of the curtain's line, or 4.8 m of the pool's
+  middle, on that floor); two at once are one, none while Run it Back burns.
+- **Phoenix** (`phoenix.js`): the page's draws, materials and pools, the
+  page's globals swapped for the effects kit's by a script
+  (`C:\Claude-tools\map-3d\checks\gen_phoenix_app.py`: run it again after a
+  change to the page's Phoenix). His own sheets are loaded by his file, so the
+  kit does not grow. The fire on his body is drawn on the size of the page's
+  player cylinder, from the shape's path and facing: the app has no player in
+  3D yet (A2), so it burns round an empty place over his symbol.
+- **The fire's floor from the map.** The page reads the patch's own cells; the
+  bundle does not keep them. The fire runs over the stage's walked floor from
+  the burst, 10 cm a step, up to 4.4 m out, half a metre up or down at most,
+  not where something stands from 30 cm up (`layerKit.blocked`, new: the
+  slicer's solid layers). Against the page's 13 pools it covers the same floor
+  to 95 % (91 to 98). The game lays its cells 9.85 cm under that grid (median
+  of all of them), so the fire does too, and is raised to the drawn floor where
+  that is higher (`layerKit.drawnFloor`, new: up to 30 cm, as the shop floor and
+  rug of Ascent's B Market, where a third of a pool was hidden). The stage sorts
+  the map's triangles by 8 m squares for it, once while the layer loads, so a
+  landing costs no long frame.
+- **Blaze's points** sit 10 cm under the walked floor, as the game marks them,
+  or at the shape's own height where that floor is over the fireball.
+- **A pack without Phoenix's** parts: Phoenix keeps his 2D symbols, the
+  console says so once, and the other agents still draw.
+
+**Checked** on 2026-12-12, Corrode 2c2bf382. The shapes against the page's
+files (`C:\Claude-tools\map-3d\checks\phoenix_shapes_vs_page.ts`): all 44 pair
+up (10 Blazes, 13 Hot Hands, 17 Curveballs, 4 Run it Backs), every time within
+1 ms, every place within 0.013 m. The Curveball's path is within 0.04 m
+(median), 0.48 m at most at a wall; Run it Back's within 0.09 m; the healing
+the page's 9, starting and ending within 78 ms. In a Hot Hands' last 0.1 s the
+page holds the ball at its last sample, up to 1.6 m short, where the app flies
+it on to the burst. One 39 ms blind of a player who died is not in the bundle.
+The app also draws two Curveballs of round 18 thrown after the round was won,
+which the page's file leaves out. In the dev server, the app's own stage,
+ability layer and packs (imported by the app's own code into a throwaway
+browser profile, signed out) beside the page at the same match time, eye and
+direction, blur off on both, 40 moments of rounds 1, 4, 6, 8, 12, 14, 18, 20
+and 21, five of them in the ally's look: the same models, colours, sizes and
+places (`VAL-Master-Plays/screenshots/2026-12-12-phoenix-*-app-vs-page.jpg`,
+one sheet per ability); no error. Every Phoenix life of that match and of the
+Ascent match 68ef7e49 played through at 8 times the speed: no error, 8 to 9 ms
+a frame (median), the first use of an effect up to 0.23 s once. Every Phoenix
+cast of the saved matches (1,298 in 33 of 85 files: 285 Blazes, 314 Hot Hands,
+595 Curveballs, 104 Run it Backs) drawn every 40 ms over its life with a
+stand-in for the stage and the effects kit: no throw, no position, size or
+colour that is not a number, every pool used. `npm test` 829 pass, `tsc`
+clean, ESLint clean, the production build clean.
 
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 

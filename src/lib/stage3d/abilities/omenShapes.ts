@@ -207,12 +207,12 @@ const STEP_PATH_MS = 25
 const sideOf = (bundle: ReplayBundle, subject: string | null): OmenSide =>
   bundle.players.find(p => p.subject === subject)?.team === 'ENEMY' ? 'enemy' : 'ally'
 
-type Row = ReplayTrackSample
+export type Row = ReplayTrackSample
 /** A track's rows that carry a height (reducer 0.9.0), in time order. */
-const rowsOf = (bundle: ReplayBundle, subject: string): Row[] => (bundle.tracks.byPlayer[subject] ?? []).filter(r => r[6] !== undefined)
+export const rowsOf = (bundle: ReplayBundle, subject: string): Row[] => (bundle.tracks.byPlayer[subject] ?? []).filter(r => r[6] !== undefined)
 
 /** Where a player's middle is at `t` (cm, Unreal axes), their yaw (the short way between two rows) and whether alive; null off their track. */
-function trackAt(rows: Row[], t: number): { p: Vec3; yaw: number; alive: boolean } | null {
+export function trackAt(rows: Row[], t: number): { p: Vec3; yaw: number; alive: boolean } | null {
   if (!rows.length || t < rows[0][0] || t > rows[rows.length - 1][0]) return null
   let lo = 0, hi = rows.length - 1
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (rows[mid][0] <= t) lo = mid; else hi = mid }
@@ -238,7 +238,7 @@ function pathOf(bundle: ReplayBundle, subject: string, from: number, to: number)
 }
 
 /** When `subject` died in [from, to], or null. */
-const deathIn = (bundle: ReplayBundle, subject: string, from: number, to: number): number | null =>
+export const deathIn = (bundle: ReplayBundle, subject: string, from: number, to: number): number | null =>
   bundle.kills.find(k => k.victim === subject && k.t >= from && k.t <= to)?.t ?? null
 
 /**
@@ -246,7 +246,7 @@ const deathIn = (bundle: ReplayBundle, subject: string, from: number, to: number
  * straight(): a cubic through its samples with their velocities; past the last sample at or before `until`, the
  * first one after it (where it stopped), at `until`, or `end` when given (Dark Cover's: where its smoke opens).
  */
-function straight(effect: ReplayEffect, until: number, end?: Vec3): TrackRow[] {
+export function straight(effect: ReplayEffect, until: number, end?: Vec3): TrackRow[] {
   const samples: Sample[] = (effect.flight ?? [])
     .filter(r => r[0] >= effect.start && r[0] <= until + 200)
     .map(([t, x, y, z, vx, vy, vz]) => [t, [x, y, z], [vx, vy, vz]] as Sample)
@@ -284,7 +284,7 @@ function flyingAt(effect: ReplayEffect, t: number): { p: Vec3; v: Vec3 } | null 
 }
 
 /** The players' feet over the match (cm, Unreal axes), in cells across the map: where the floor is under a smoke. */
-function floorFinder(bundle: ReplayBundle): (x: number, y: number, top: number) => number | null {
+export function floorFinder(bundle: ReplayBundle): (x: number, y: number, top: number) => number | null {
   const grid = new Map<string, number[]>()
   const below = OMEN_TIMES.feetBelow * 100
   for (const rows of Object.values(bundle.tracks.byPlayer)) {
@@ -436,7 +436,7 @@ function equipOf(bundle: ReplayBundle, rows: Row[], weaponCls: string, from: num
  * His middle every 25 ms from `from` to `to` (stage axes); across a teleport from `jump.a` to `jump.b`, his own
  * movement up to `at` (carried on from his last sample, at most 150 ms) and the destination from then.
  */
-function omenPath(rows: Row[], from: number, to: number, jump: { a: Row; b: Row; at: number } | null): OmenPath {
+export function omenPath(rows: Row[], from: number, to: number, jump: { a: Row; b: Row; at: number } | null): OmenPath {
   const path: OmenPath = []
   const before = jump ? rows[rows.indexOf(jump.a) - 1] : undefined
   for (let t = from; t <= to; t += STEP_PATH_MS) {
@@ -455,7 +455,7 @@ function omenPath(rows: Row[], from: number, to: number, jump: { a: Row; b: Row;
 }
 
 /** His yaw at each sample from `from` to `to`, in radians, with no jump over a turn. */
-function facingOf(rows: Row[], from: number, to: number): Array<[number, number]> {
+export function facingOf(rows: Row[], from: number, to: number): Array<[number, number]> {
   const facing: Array<[number, number]> = []
   let yaw = 0, raw = 0
   for (const r of rows) {
