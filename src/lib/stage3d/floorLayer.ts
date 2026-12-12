@@ -5,7 +5,17 @@
  */
 
 import type { Point, ViewRect } from '../playScene'
+import type { ZoneRoom } from '../calloutZones'
 import type { CanvasGeometry } from './floorOverlay'
+
+/** A callout's grid as the canvas shows it: its outline in image units, and whether it is picked or only under the pointer. */
+export interface ZoneMark {
+  callout: string
+  loops: Point[][]
+  rooms: ZoneRoom[]
+  color: string
+  look: 'on' | 'hover'
+}
 
 /**
  * What the canvas needs while it lies on the 3D floor: no backdrop and no map
@@ -16,6 +26,14 @@ import type { CanvasGeometry } from './floorOverlay'
 export interface FloorLayer {
   /** The view point under a client point, through the floor; null off it. */
   toView(clientX: number, clientY: number): Point | null
+  /**
+   * The view point where the map's own floor is under a client point, ramps and platforms included, which
+   * `toView`'s one flat floor misses by up to a couple of metres, and that floor's height (m). As `toView`, the
+   * height null, where the map has no floor.
+   */
+  toGround(clientX: number, clientY: number): { at: Point; height: number | null } | null
+  /** The callout grids to lay on the map's floor (§2.40), in place of the canvas's own; null when it goes. */
+  zones(marks: readonly ZoneMark[] | null): void
   /** The canvas's view box and map geometry, whenever they change (each move of a pan too). */
   onView(box: ViewRect, geometry: CanvasGeometry): void
   /** The canvas's svg, for the stage to lay on its floor; null when it goes. */

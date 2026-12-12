@@ -160,6 +160,11 @@ export interface StageLayerKit {
   /** The walked floor under a point (m), from the pack's ground grid; null off the map or off the playable floor. */
   ground(x: number, y: number): number | null
   /**
+   * The map's surface seen from above (m) within a box (x0, y0, x1, y1), walls and roofs cut away and nothing over
+   * `top`: the floor of one storey, for the callout grids (§2.40). Reads the triangles once per call.
+   */
+  surfaceUnder(box: readonly [number, number, number, number], top: (x: number, y: number) => number): (x: number, y: number) => number | null
+  /**
    * Whether something solid stands on the walked floor at a point, from `over` m up (a wall, a crate, a low wall), from the
    * pack's solid layers; true too where no floor is walked. Phoenix's Hot Hands ends its fire there.
    */
@@ -224,6 +229,8 @@ export interface MapStage {
   pick(x: number, y: number): [number, number, number] | null
   /** The walked floor under a point (m), or null off it. */
   ground(x: number, y: number): number | null
+  /** The map's surface seen from above (m), walls and roofs cut away: what a pointer is over (§2.40). Null where there is none. */
+  surface(x: number, y: number): number | null
   /** Sets the pivot (null: none). A pan of the canvas, or a new view, clears it. */
   setPivot(pivot: StagePivot | null): void
   /** Glides the view's centre so `pivot.at` is in the middle of the screen, and makes it the pivot. */

@@ -54,7 +54,7 @@ Top to bottom, all labels `text-[10px] uppercase tracking-widest text-text-secon
   active step's name as an inline-editable input (`Setup`, `Execute`…).
   Right-click or a small × on a step removes it (confirm when it has elements).
 - **Tools**: a 4-column grid of icon buttons, active one filled cyan:
-  Select (V), Pen (P), Arrow (A), Text (T), Eraser (E), then markers Spike,
+  Select (V), Pen (P), Arrow (A), Text (T), Callout grid (G, §2.40), Eraser (E), then markers Spike,
   Enemy (?), Pin. Hover title shows the name and key.
 - **Clear**: "This step" and "Everything" (confirm).
 
@@ -120,7 +120,7 @@ interface PlayCanvasProps {
   step: PlayStep
   /** The previous step, when any: its agents are drawn as faint ghosts so a move reads. */
   previous: PlayStep | null
-  tool: Tool                               // 'select' | 'pen' | 'arrow' | 'text' | 'eraser' | 'spike' | 'enemy' | 'pin'
+  tool: Tool                               // 'select' | 'pen' | 'arrow' | 'text' | 'zones' | 'eraser' | 'spike' | 'enemy' | 'pin'
   /** An ability waiting for a click on the map (from the strip popover). */
   pending: { agent: string; slot: AbilitySlot } | null
   selectedId: string | null
@@ -1523,7 +1523,7 @@ one card that wraps onto a second line when the window is narrow:
   press outside, Escape, a scroll or a resize closes the menu.
 
 **Tool column** (`ToolRail`). The tools left the rail for a column over the
-map's left edge: select, pen, arrow, text, eraser, then spike, enemy and pin
+map's left edge: select, pen, arrow, text, callout grid, eraser, then spike, enemy and pin
 under a rule. The same component is Theatre mode's column. The map starts
 right of it, so a tool never sits on the map.
 
@@ -2756,6 +2756,48 @@ stand-in for the stage and the effects kit: no throw, no position, size or
 colour that is not a number, every pool used. `npm test` 829 pass, `tsc`
 clean, ESLint clean, the production build clean.
 
+### 2.40 Callout grids
+
+The Callout grid tool (key G, after Text in the rail) fills the floor of a
+callout with a 2.5 m grid in a colour of your choice, as many callouts as
+you like, in 2D and on the 3D map.
+
+- **Using it**: the callout under the pointer shows its grid faintly and its
+  name; a click keeps it. A click on a kept one takes it away, or gives it
+  the chosen colour if that is another. The eraser removes one too, unless
+  something lies over it. A drag pans as with any tool that does not draw.
+  The colours (the nine line colours and the system picker) stand beside the
+  rail while the tool is on (`ZoneBar.tsx`), with a button that clears the
+  step's grids; the last colour is kept in `plays.zoneColor`. Select does
+  not pick a grid up: it has no place of its own to move to. No key in a
+  replay, where G and T are not tools.
+- **In the document** (`playDoc.ts`): `{ kind: 'zone', id, callout, color }`,
+  one per callout in a step. Only the name is kept, so a better outline
+  reaches every saved strat. No migration.
+- **The zones** (`public/callouts/<map uuid>.json`, 13 maps, 11 KB each on
+  average; read by `calloutZones.ts`, fetched when first needed): the
+  game's own callout volumes, the ones that name the spot under its minimap,
+  cut to the playable floor of its minimap picture. Floor in no volume goes
+  to the nearest callout, up to 6 m. Made by
+  `VAL_REPLAY_HOME/mapbake/callout_zones.py`, outside the repo; after a patch
+  that changes a map, run it again for that map.
+- **One above the other** (Ascent's A Rafters over A Site): the outlines
+  overlap, and each zone carries its volumes' heights (`rooms`). In 3D the
+  pointer takes the callout on the storey it is over; on the flat map the
+  smallest one.
+- **The squares** are counted from the world's origin, so neighbours share
+  one grid.
+- **In 3D** the canvas draws none: `FloorLayer.zones` hands the marks to the
+  stage, whose `zoneLayer.js` lays them on the map's own surface, ramps and
+  platforms included (`zoneMesh.ts`: triangles only, tested). The surface is
+  read from the map's triangles, the highest flat face under the slicer's cut
+  and under the callout's own ceiling; the pack's walked heights know one
+  storey only. What stands up less than 3 m wide is left out, so a line
+  passes under a crate and not over it. Read once per callout, about 60 ms.
+  `FloorLayer.toGround` finds the floor under the pointer the same way, as
+  the canvas's one flat floor is off by metres on a ramp.
+- Not drawn for a strat recalled over a replay, like pen lines.
+
 ## 3. Document v2 (`src/lib/playDoc.ts`)
 
 ```ts
@@ -2770,7 +2812,8 @@ export interface PenElement { kind: 'pen'; id: string; points: { u: number; v: n
 export interface ArrowElement { kind: 'arrow'; id: string; from: PlayPos; to: PlayPos; color: string }
 export interface TextElement { kind: 'text'; id: string; at: PlayPos; text: string; color: string }
 export interface MarkerElement { kind: 'marker'; id: string; type: 'spike' | 'enemy' | 'pin'; at: PlayPos; label?: string }
-export type PlayElement = AgentElement | AbilityElement | PenElement | ArrowElement | TextElement | MarkerElement
+export interface ZoneElement { kind: 'zone'; id: string; callout: string; color: string } // §2.40
+export type PlayElement = AgentElement | AbilityElement | PenElement | ArrowElement | TextElement | MarkerElement | ZoneElement
 
 export interface PlayStep { id: string; name: string; caption: string; elements: PlayElement[] }
 export interface PlayDoc { version: 2; summary: string; comp: string[]; steps: PlayStep[]; assumptions: string[] }

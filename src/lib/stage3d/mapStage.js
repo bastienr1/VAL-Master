@@ -23,6 +23,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+import { surfaceField } from './zoneMesh.ts';
 
 const DEG = Math.PI / 180;
 const clampJ = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1285,6 +1286,14 @@ export async function createMapStage(canvas, pack, options = {}) {
     }
     return best;
   }
+  let surface = null;
+  /** The map's surface under (x, y) seen from above, walls and roofs cut away, or null. Its heights are read from the triangles once, on first use. */
+  function surfaceAt(x, y) {
+    surface ??= surfaceField(facePos, faceIdx, cutAt);
+    return surface(x, y);
+  }
+  /** The same within a box (x0, y0, x1, y1 in m) and no higher than `top(x, y)`: one storey's floor, another above it or not. */
+  const surfaceUnder = (box, top) => surfaceField(facePos, faceIdx, (x, y) => Math.min(cutAt(x, y), top(x, y)), box);
   // The map's triangles by the 8 m square they reach into, made once (about 0.1 s): `first[s]` to `first[s + 1]` of `list`.
   let squares = null;
   function facesBySquare() {
@@ -1423,6 +1432,8 @@ export async function createMapStage(canvas, pack, options = {}) {
     nearestFace, floorUnder,
     // The walked floor under a point (Fade's Prowler's shadow, Nightfall's geysers), and what stands on it (Phoenix's Hot Hands).
     ground: groundAt, blocked: blockedAt, drawnFloor,
+    // A storey's surface from above, as the slicer leaves it (the callout grids, §2.40).
+    surfaceUnder,
     // Fade's Nightfall stain: its pass made once with its textures, then up to two stains a frame.
     stainPass: makeStain,
     stain: s => { if (stains.length < STAINS) stains.push(s); },
@@ -1541,6 +1552,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     },
     pick,
     ground: groundAt,
+    surface: surfaceAt,
     setPivot(next) { pivot = next ? { at: [...next.at], focus: [...(next.focus ?? next.at)] } : null; },
     frameOn(next) {
       stage.setPivot(next);

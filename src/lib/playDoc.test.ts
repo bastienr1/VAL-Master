@@ -314,6 +314,27 @@ test('a pen stroke with fewer than two usable points is dropped, points are clam
   ])
 })
 
+test('a callout grid keeps its callout and colour, one per callout', () => {
+  const doc = parsePlayDoc({
+    version: 2,
+    steps: [
+      {
+        name: 'Zones',
+        elements: [
+          { kind: 'zone', id: 'a', callout: ' A Elbow ', color: '#FF6BD6' },
+          { kind: 'zone', id: 'again', callout: 'a elbow', color: '#7CFF6B' },
+          { kind: 'zone', id: 'none', callout: ' ' },
+          { kind: 'zone', id: 'b', callout: 'B Main', color: 'green' },
+        ],
+      },
+    ],
+  })
+  assert.deepEqual(doc.steps[0].elements, [
+    { kind: 'zone', id: 'a', callout: 'A Elbow', color: '#FF6BD6' },
+    { kind: 'zone', id: 'b', callout: 'B Main', color: '#FFFFFF' },
+  ])
+})
+
 // ── migratePlayDoc ───────────────────────────────────────────────────────────
 
 const V1: PlayDocV1 = {

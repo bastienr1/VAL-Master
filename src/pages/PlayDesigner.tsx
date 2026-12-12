@@ -19,6 +19,7 @@ import ReplayVodPlayer from '../components/play/ReplayVodPlayer'
 import StrategizerBanner from '../components/play/StrategizerBanner'
 import TheatreChrome from '../components/play/TheatreChrome'
 import ToolRail from '../components/play/ToolRail'
+import ZoneBar from '../components/play/ZoneBar'
 import ReplayTransport, { type ReplayClock, type ReplayView } from '../components/play/ReplayTransport'
 import { useGameContent, useGameContentNames } from '../hooks/useGameContent'
 import { useMatchNotes } from '../hooks/useMatchNotes'
@@ -94,7 +95,8 @@ import { originBack, parseReplayTime, parseStratPage } from '../lib/strategyLink
 import { EMPTY_CARD, isEmptyCard, parseStratCard, tagCounts, type StratCard } from '../lib/stratCard'
 import { roundLinkBack, roundsOf } from '../lib/stratRecall'
 import { stratRoundsResource } from '../lib/stratRounds'
-import { boardLink, libraryLink, nearestCallout, type Lineup } from '../lib/lineupModel'
+import { boardLink, libraryLink, nearestCallout, parseLineColor, type Lineup } from '../lib/lineupModel'
+import { ZONE_COLOR } from '../lib/calloutZones'
 import { lineupCounts, lineupsForStrat, placeLineup } from '../lib/lineupRecall'
 import { lineupsResource } from '../lib/lineups'
 import { replayMatchesResource } from '../lib/replayMatches'
@@ -119,6 +121,14 @@ function readFlag(key: string, fallback: boolean): boolean {
     return raw === null ? fallback : raw === 'true'
   } catch {
     return fallback
+  }
+}
+
+function readZoneColor(): string {
+  try {
+    return parseLineColor(localStorage.getItem(ZONE_COLOR_KEY)) ?? ZONE_COLOR
+  } catch {
+    return ZONE_COLOR
   }
 }
 
@@ -214,7 +224,9 @@ const MAX_COMP = 5
 /** The role filter's keys, 1 to 4. */
 const ROLE_KEYS: AgentRole[] = ['Duelist', 'Initiator', 'Controller', 'Sentinel']
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', p: 'pen', a: 'arrow', t: 'text', e: 'eraser' }
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', p: 'pen', a: 'arrow', t: 'text', g: 'zones', e: 'eraser' }
+/** The Callout grid's colour (§2.40), kept per device. */
+const ZONE_COLOR_KEY = 'plays.zoneColor'
 
 /** Space let go within this toggles playback; held longer, it was the canvas' pan key. */
 const SPACE_TAP_MS = 300
@@ -513,6 +525,15 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
 
   const [stepIndex, setStepIndex] = useState(0)
   const [tool, setTool] = useState<Tool>('select')
+  const [zoneColor, setZoneColorState] = useState(readZoneColor)
+  const setZoneColor = (next: string) => {
+    setZoneColorState(next)
+    try {
+      localStorage.setItem(ZONE_COLOR_KEY, next)
+    } catch {
+      // Storage blocked: the colour holds for this visit.
+    }
+  }
   const [pending, setPending] = useState<{ agent: string; slot: AbilitySlot } | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [team, setTeam] = useState<Team>('ally')
@@ -1992,6 +2013,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
                 step={step}
                 previous={inReplay ? null : previous}
                 tool={tool}
+                zoneColor={zoneColor}
                 pending={pending}
                 selectedId={selectedId}
                 showCallouts={showCallouts}
@@ -2070,6 +2092,18 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
           {/* The tools, a column on the map's left edge (§2.33); Theatre mode has its own. */}
           {!theatre && gameMap && mapDrawable && step && (
             <ToolRail tool={tool} onTool={chooseTool} inReplay={inReplay} className="absolute left-2 top-1/2 -translate-y-1/2 z-10" />
+          )}
+
+          {/* The Callout grid's colours, beside the tools (§2.40). */}
+          {tool === 'zones' && gameMap && mapDrawable && step && (
+            <ZoneBar
+              color={zoneColor}
+              onColor={setZoneColor}
+              count={(shownStep()?.elements ?? []).filter(e => e.kind === 'zone').length}
+              onClear={() => editShown(s => ({ ...s, elements: s.elements.filter(e => e.kind !== 'zone') }))}
+              locked={inReplay && replayPlaying}
+              className={`absolute top-1/2 -translate-y-1/2 z-20 ${theatre ? 'left-[3.75rem]' : 'left-14'}`}
+            />
           )}
 
           {!inReplay && !theatre && selectedThrow?.kind === 'ability' && selectedLineupId && (

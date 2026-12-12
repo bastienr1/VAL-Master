@@ -229,6 +229,13 @@ export interface PlacedPen {
   points: Point[]
 }
 
+/** A callout's grid (§2.40): the canvas finds its outline in the map's zones. */
+export interface PlacedZone {
+  id: string
+  callout: string
+  color: string
+}
+
 export interface PlacedArrow {
   id: string
   color: string
@@ -268,6 +275,7 @@ export interface StepScene {
   agents: PlacedAgent[]
   abilities: PlacedAbility[]
   pens: PlacedPen[]
+  zones: PlacedZone[]
   arrows: PlacedArrow[]
   texts: PlacedText[]
   markers: PlacedMarker[]
@@ -347,6 +355,7 @@ export function sceneForStep(
     agents: [],
     abilities: [],
     pens: [],
+    zones: [],
     arrows: [],
     texts: [],
     markers: [],
@@ -452,6 +461,9 @@ export function sceneForStep(
       }
       case 'pen':
         scene.pens.push({ id: el.id, color: el.color, points: el.points.map(p => imageToView(view, p.u, p.v, turns)) })
+        break
+      case 'zone':
+        scene.zones.push({ id: el.id, callout: el.callout, color: el.color })
         break
       case 'arrow': {
         const from = place(el.from)

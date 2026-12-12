@@ -90,6 +90,7 @@ import {
   type PlayPos,
   type PlayStep,
   type TextElement,
+  type ZoneElement,
 } from '../lib/playDoc'
 import {
   imageToView,
@@ -124,9 +125,11 @@ import { mapGroundUrl } from '../lib/mapGround'
 import type { ControlGrid } from '../lib/mapControl'
 import type { PlaySide } from '../lib/types'
 import { LIFT_IDENTITY, LIFT_TRANSFORM, liftVars } from '../lib/stage3d/floorOverlay'
-import type { FloorLayer } from '../lib/stage3d/floorLayer'
+import type { FloorLayer, ZoneMark } from '../lib/stage3d/floorLayer'
+import { findZone, zoneAt, zoneGrid, zoneLabelPoint, ZONE_COLOR } from '../lib/calloutZones'
+import { useCalloutZones } from '../hooks/useCalloutZones'
 
-export type Tool = 'select' | 'pen' | 'arrow' | 'text' | 'eraser' | 'spike' | 'enemy' | 'pin'
+export type Tool = 'select' | 'pen' | 'arrow' | 'text' | 'zones' | 'eraser' | 'spike' | 'enemy' | 'pin'
 
 export interface PlayCanvasProps {
   map: GameMap
@@ -140,6 +143,8 @@ export interface PlayCanvasProps {
    */
   overlay?: PlayStep | null
   tool: Tool
+  /** The colour the Callout grid tool fills with (§2.40), `#rrggbb`. */
+  zoneColor?: string
   /** An ability waiting for a click on the map (from the strip popover). */
   pending: { agent: string; slot: AbilitySlot } | null
   selectedId: string | null
@@ -484,6 +489,10 @@ const PEN_SAMPLE_PX = 6
 /** An arrow shorter than this (client px) is a slip, not an arrow. */
 const ARROW_MIN_PX = 8
 
+/** A callout grid's lines and its outline, in px on screen. */
+const ZONE_LINE = 1.4
+const ZONE_OUTLINE = 3
+
 /** What one press of a zoom button or key multiplies the zoom by. */
 const ZOOM_STEP = 1.25
 /** The wheel zooms by `exp(-deltaY * WHEEL_RATE)`. */
@@ -491,7 +500,7 @@ const WHEEL_RATE = 0.0015
 /** A wheel that counts lines (Firefox) moves about this many pixels a line. */
 const WHEEL_LINE_PX = 16
 
-const DRAW_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['pen', 'arrow', 'text', 'spike', 'enemy', 'pin'])
+const DRAW_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['pen', 'arrow', 'text', 'zones', 'spike', 'enemy', 'pin'])
 
 /**
  * Which part of an element a press grabbed: arrows have two ends besides the
@@ -507,7 +516,7 @@ const bendOf = (part: Part, kind: 'via' | 'add'): number => (part.startsWith(`${
 /** Two presses on the same bend within this long take it out. */
 const DOUBLE_PRESS_MS = 400
 
-type ClickPress = { mode: 'click'; pointerId: number; at: Point; id: string | null }
+type ClickPress = { mode: 'click'; pointerId: number; client: Point; at: Point; id: string | null }
 
 type Press =
   | {
@@ -697,6 +706,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     previous,
     overlay = null,
     tool,
+    zoneColor = ZONE_COLOR,
     pending,
     selectedId,
     showCallouts,
@@ -752,6 +762,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   /** The svg's size in px, which the viewBox takes the shape of. */
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hoverId, setHoverId] = useState<string | null>(null)
+  /** The callout under the pointer, with the Callout grid tool. */
+  const [hoverZone, setHoverZone] = useState<string | null>(null)
   const [live, setLive] = useState<Live | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -1025,6 +1037,63 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     return [p.x, p.y]
   }
 
+  // ── Callout grids (§2.40) ───────────────────────────────────────────────
+
+  const zoneTool = !readOnly && pending === null && tool === 'zones'
+  const zones = useCalloutZones(map.uuid, tool === 'zones' || scene.zones.length > 0)
+  /** The zones' outlines and grids as paths of the canvas, by callout. */
+  const { u: zoneU, v: zoneV, size: zoneSize } = scene.view
+  const zonePaths = useMemo(() => {
+    const at = ([u, v]: Point) => {
+      const [x, y] = imageToView({ u: zoneU, v: zoneV, size: zoneSize }, u, v, scene.turns)
+      return `${x.toFixed(1)},${y.toFixed(1)}`
+    }
+    return new Map(
+      zones.map(zone => [
+        zone.name,
+        {
+          outline: zone.loops.map(loop => `M${loop.map(at).join('L')}Z`).join(''),
+          grid: map.transform ? zoneGrid(zone, map.transform).map(([a, b]) => `M${at(a)}L${at(b)}`).join('') : '',
+        },
+      ]),
+    )
+  }, [zones, zoneU, zoneV, zoneSize, scene.turns, map.transform])
+  /** What is picked, as a value: a playing round rebuilds the scene every frame. */
+  const zoneKey = scene.zones.map(z => `${z.callout}\t${z.color}`).join('\n')
+  const zoneMarks = useMemo<ZoneMark[]>(() => {
+    const marks = (zoneKey ? zoneKey.split('\n') : []).flatMap((line): (ZoneMark & { m2: number })[] => {
+      const [callout, color] = line.split('\t')
+      const zone = findZone(zones, callout)
+      return zone ? [{ callout: zone.name, loops: zone.loops, rooms: zone.rooms, color: skinDrawColor(skin, color), look: 'on', m2: zone.m2 }] : []
+    })
+    // A small callout over a large one stays on top.
+    marks.sort((a, b) => b.m2 - a.m2)
+    const under = zoneTool && hoverZone ? findZone(zones, hoverZone) : null
+    if (under) marks.push({ callout: under.name, loops: under.loops, rooms: under.rooms, color: skinDrawColor(skin, zoneColor), look: 'hover', m2: under.m2 })
+    return marks
+  }, [zoneKey, zones, zoneTool, hoverZone, zoneColor, skin])
+  // On the 3D map the stage lays them on the real floor; the canvas draws none of its own.
+  const floorZones = floor?.zones
+  useEffect(() => {
+    floorZones?.(zoneMarks)
+  }, [floorZones, zoneMarks])
+  useEffect(() => {
+    if (!floorZones) return
+    return () => floorZones(null)
+  }, [floorZones])
+
+  /** The callout whose floor is under a client point. */
+  const zoneUnder = ([clientX, clientY]: Point) => {
+    if (zones.length === 0) return null
+    const ground = floor?.toGround(clientX, clientY)
+    const at = floor ? ground?.at : toView(clientX, clientY)
+    if (!at || !inSquare(at)) return null
+    const { u, v } = viewToImage(scene.view, at[0], at[1], scene.turns)
+    return zoneAt(zones, u, v, ground?.height)
+  }
+  const zoneElementOf = (callout: string) =>
+    step.elements.find((el): el is ZoneElement => el.kind === 'zone' && el.callout.toLowerCase() === callout.toLowerCase()) ?? null
+
   // ── Camera ──────────────────────────────────────────────────────────────
 
   /**
@@ -1222,6 +1291,9 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
             return { u: u as number, v: v as number }
           }),
         }
+      case 'zone':
+        // A callout's floor stays where it is.
+        return null
     }
   }
 
@@ -1274,11 +1346,24 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       case 'select':
         onSelect(press.id)
         return
-      case 'eraser':
-        if (!press.id) return
-        onChange?.(withoutElement(step, press.id))
-        if (press.id === selectedId) onSelect(null)
+      case 'eraser': {
+        // A callout's grid lies under everything: it goes when nothing else is pressed.
+        const under = press.id ? null : zoneUnder(press.client)
+        const id = press.id ?? (under && zoneElementOf(under.name)?.id)
+        if (!id) return
+        onChange?.(withoutElement(step, id))
+        if (id === selectedId) onSelect(null)
         return
+      }
+      case 'zones': {
+        const under = zoneUnder(press.client)
+        if (!under) return
+        const on = zoneElementOf(under.name)
+        // In this colour already: off. In another: this one.
+        if (on && on.color.toLowerCase() === zoneColor.toLowerCase()) onChange?.(withoutElement(step, on.id))
+        else onChange?.(withElement(step, { kind: 'zone', id: on?.id ?? newId(), callout: under.name, color: zoneColor }))
+        return
+      }
       case 'text': {
         // On an existing text the tool edits it rather than stacking a new one on top.
         if (press.id && elementAt(step, press.id)?.kind === 'text') {
@@ -1335,13 +1420,17 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       setPanning(true)
     } else if (readOnly) {
       // Nothing to move or draw: a press selects, and zoomed in the map pans.
-      const select: ClickPress = { mode: 'click', pointerId, at, id }
+      const select: ClickPress = { mode: 'click', pointerId, client, at, id }
       press =
         pans() ? { mode: 'pan', pointerId, client, grab: at, dragging: false, click: select } : select
     } else if (pending) {
-      press = { mode: 'click', pointerId, at, id }
+      press = { mode: 'click', pointerId, client, at, id }
+    } else if (tool === 'zones') {
+      // A callout is picked on release, so a drag still pans the map.
+      const pick: ClickPress = { mode: 'click', pointerId, client, at, id: null }
+      press = pans() ? { mode: 'pan', pointerId, client, grab: at, dragging: false, click: pick } : pick
     } else if (tool === 'select') {
-      const empty: ClickPress = { mode: 'click', pointerId, at, id: null }
+      const empty: ClickPress = { mode: 'click', pointerId, client, at, id: null }
       const adding = bendOf(part, 'add')
       if (id && adding >= 0) {
         // A new bend where the line was pressed; the same press drags it on.
@@ -1368,7 +1457,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         setDraft({ kind: 'arrow', from: at, to: at })
       }
     } else {
-      press = { mode: 'click', pointerId, at, id }
+      press = { mode: 'click', pointerId, client, at, id }
     }
 
     e.preventDefault()
@@ -1379,6 +1468,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   const onPointerMove = (e: PointerEvent<Element>) => {
     if (touchMove(e)) return
     const press = pressRef.current
+    if (!press && zoneTool && e.pointerType !== 'touch') setHoverZone(zoneUnder([e.clientX, e.clientY])?.name ?? null)
     if (!press || press.pointerId !== e.pointerId || press.mode === 'click') return
     const at = toView(e.clientX, e.clientY)
     if (!at) return
@@ -1505,6 +1595,8 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
     if (!touchUp(e.pointerId)) cancelPress()
   }
 
+  const onPointerLeave = () => setHoverZone(null)
+
   /** What every element on the map answers to: hover, keyboard selection, the hit target. */
   const interactive = (id: string, label: string) => ({
     'data-id': id,
@@ -1619,6 +1711,22 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
       </g>
     )
   }
+
+  // In 2D; over the 3D floor the stage draws them (`floorZones`).
+  const zoneLayer = floor
+    ? null
+    : zoneMarks.map(mark => {
+        const paths = zonePaths.get(mark.callout)
+        if (!paths) return null
+        const on = mark.look === 'on'
+        return (
+          <g key={`${mark.look}:${mark.callout}`} data-zone={mark.callout} fill="none" stroke={mark.color} strokeLinejoin="round">
+            <path d={paths.outline} fill={mark.color} fillOpacity={on ? 0.18 : 0.12} fillRule="evenodd" stroke="none" />
+            <path d={paths.grid} strokeWidth={ZONE_LINE * k} strokeOpacity={on ? 0.8 : 0.45} />
+            <path d={paths.outline} strokeWidth={ZONE_OUTLINE * k} strokeOpacity={on ? 1 : 0.7} />
+          </g>
+        )
+      })
 
   const pens = scene.pens.map(pen => {
     const [dx, dy] = offsetOf(pen.id)
@@ -2725,6 +2833,21 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
   }
 
   const labels: ReactNode[] = []
+  const zoneNamed = zoneTool && hoverZone ? findZone(zones, hoverZone) : null
+  if (zoneNamed) {
+    const [x, y] = imageToView(scene.view, ...zoneLabelPoint(zoneNamed), scene.turns)
+    const w = zoneNamed.name.length * 20 * 0.6 + 24
+    labels.push(
+      <g key="label:zone" style={symbolAt(x, y)}>
+        <g transform={sized}>
+          <rect x={-w / 2} y={-18} width={w} height={36} rx={10} fill={skin.card} stroke={skin.cardBorder} strokeWidth={1} />
+          <text textAnchor="middle" dominantBaseline="central" fontFamily={FONT} fontSize={20} fontWeight={600} fill={skin.cardText} {...halo}>
+            {zoneNamed.name}
+          </text>
+        </g>
+      </g>,
+    )
+  }
   if (showLabels) {
     const shown = new Set([hoverId, selectedId].filter((id): id is string => id !== null))
     for (const agent of scene.agents) if (shown.has(agent.id)) labels.push(agentLabel(agent))
@@ -2872,6 +2995,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
+          onPointerLeave={onPointerLeave}
         />
       )}
       <svg
@@ -2897,6 +3021,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onPointerLeave={onPointerLeave}
       >
         <defs>
           <clipPath id={boxClip}>
@@ -3048,6 +3173,7 @@ const PlayCanvas = forwardRef<PlayCanvasHandle, PlayCanvasProps>(function PlayCa
             </g>
           )}
 
+          {zoneLayer && <g pointerEvents="none">{zoneLayer}</g>}
           <g>{pens}</g>
           <g>{scene.abilities.map(a => renderAbility(a))}</g>
           <g>{arrows}</g>
