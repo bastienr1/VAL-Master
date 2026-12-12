@@ -1232,6 +1232,16 @@ export async function createMapStage(canvas, pack, options = {}) {
     const g = groundField[i];
     return Number.isFinite(g) ? g : null;
   }
+  /** Whether something solid stands on the walked floor at a point, from `over` m up: a wall, a crate, a low wall the walked floor
+   *  runs under (the slice's own layers, the first that high over the floor). True too where no floor is walked. */
+  function blockedAt(x, y, over) {
+    const g = groundAt(x, y);
+    if (g === null) return true;
+    const col = clampJ(Math.floor((x * 100 * T.xMultiplier + T.xScalarToAdd) * GRID), 0, GRID - 1);
+    const row = clampJ(Math.floor((1 - (y * 100 * T.yMultiplier + T.yScalarToAdd)) * GRID), 0, GRID - 1);
+    const i = row * GRID + col, layer = S.slices.findIndex(s => cutField[i] + s >= g + over);
+    return layer >= 0 && pack.arrays.solid[layer * GRID * GRID + i] >= 100;
+  }
   // The map's own faces, for what a layer sets on them (Cypher's Spycam on its wall, his cage and hat on the
   // floor): the page's nearestFace() and floorUnder(), a scan over the map's triangles (once per ability:
   // the layer keeps the answer).
@@ -1274,6 +1284,76 @@ export async function createMapStage(canvas, pack, options = {}) {
       if (h <= z && h >= z - depth && (best === null || h > best)) best = h;
     }
     return best;
+  }
+  // The map's triangles by the 8 m square they reach into, made once (about 0.1 s): `first[s]` to `first[s + 1]` of `list`.
+  let squares = null;
+  function facesBySquare() {
+    if (squares) return squares;
+    const SIZE = 8, count = faceIdx.length / 3;
+    let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity;
+    for (let i = 0; i < facePos.length; i += 3) {
+      xa = Math.min(xa, facePos[i]); xb = Math.max(xb, facePos[i]); ya = Math.min(ya, facePos[i + 1]); yb = Math.max(yb, facePos[i + 1]);
+    }
+    const wide = Math.floor((xb - xa) / SIZE) + 1, deep = Math.floor((yb - ya) / SIZE) + 1, first = new Uint32Array(wide * deep + 1);
+    const each = put => {
+      for (let i = 0; i < count; i++) {
+        const a = faceIdx[i * 3] * 3, b = faceIdx[i * 3 + 1] * 3, c = faceIdx[i * 3 + 2] * 3;
+        const i1 = Math.floor((Math.min(facePos[a], facePos[b], facePos[c]) - xa) / SIZE), i2 = Math.floor((Math.max(facePos[a], facePos[b], facePos[c]) - xa) / SIZE);
+        const j1 = Math.floor((Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) - ya) / SIZE), j2 = Math.floor((Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) - ya) / SIZE);
+        for (let j = j1; j <= j2; j++) for (let k = i1; k <= i2; k++) put(j * wide + k, i);
+      }
+    };
+    each(s => { first[s + 1]++; });
+    for (let s = 0; s < wide * deep; s++) first[s + 1] += first[s];
+    const list = new Uint32Array(first[wide * deep]), next = first.slice();
+    each((s, i) => { list[next[s]++] = i; });
+    return (squares = { SIZE, xa, ya, wide, deep, first, list });
+  }
+  /** Calls `visit(i)` for each triangle (its place in the index) that reaches into the squares over an area; some come twice. */
+  function facesNear(xa, xb, ya, yb, visit) {
+    const S8 = facesBySquare(), square = (v, from, count) => clampJ(Math.floor((v - from) / S8.SIZE), 0, count - 1);
+    const i2 = square(xb, S8.xa, S8.wide), j2 = square(yb, S8.ya, S8.deep);
+    for (let j = square(ya, S8.ya, S8.deep); j <= j2; j++) for (let i = square(xa, S8.xa, S8.wide); i <= i2; i++) {
+      const s = j * S8.wide + i;
+      for (let f = S8.first[s]; f < S8.first[s + 1]; f++) visit(S8.list[f] * 3);
+    }
+  }
+  /**
+   * The drawn floor round a point, on a grid of `step` m out to `reach` m: at each node the highest face of the map no more than
+   * `most` m over the height `walked(i, j)` gives there (undefined where nothing is wanted), else that height. The first call
+   * sorts the map's triangles by square; a layer makes it while it loads (with a reach of 0).
+   */
+  function drawnFloor(x0, y0, reach, step, walked, most) {
+    const n = Math.ceil(reach / step), side = 2 * n + 1, base = new Float32Array(side * side).fill(NaN);
+    let low = Infinity, high = -Infinity;
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const z = walked(i, j);
+      if (Number.isFinite(z)) { base[(i + n) * side + j + n] = z; low = Math.min(low, z); high = Math.max(high, z); }
+    }
+    const top = base.slice(), xa = x0 - reach, xb = x0 + reach, ya = y0 - reach, yb = y0 + reach;
+    high += most;
+    facesNear(xa, xb, ya, yb, i => {
+      const a = faceIdx[i] * 3, b = faceIdx[i + 1] * 3, c = faceIdx[i + 2] * 3;
+      const ax = facePos[a], bx = facePos[b], cx = facePos[c], x1 = Math.min(ax, bx, cx), x2 = Math.max(ax, bx, cx);
+      if (x1 > xb || x2 < xa) return;
+      const ay = facePos[a + 1], by = facePos[b + 1], cy = facePos[c + 1], y1 = Math.min(ay, by, cy), y2 = Math.max(ay, by, cy);
+      if (y1 > yb || y2 < ya) return;
+      const az = facePos[a + 2], bz = facePos[b + 2], cz = facePos[c + 2];
+      if (Math.min(az, bz, cz) > high || Math.max(az, bz, cz) < low) return;
+      const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(det) < 1e-9) return;
+      const i2 = Math.min(n, Math.floor((x2 - x0) / step)), j2 = Math.min(n, Math.floor((y2 - y0) / step));
+      for (let p = Math.max(-n, Math.ceil((x1 - x0) / step)); p <= i2; p++) for (let q = Math.max(-n, Math.ceil((y1 - y0) / step)); q <= j2; q++) {
+        const k = (p + n) * side + q + n, under = base[k];
+        if (Number.isNaN(under)) continue;
+        const x = x0 + p * step, y = y0 + q * step;
+        const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det, w = 1 - u - v;
+        if (u < 0 || v < 0 || w < 0) continue;
+        const h = u * az + v * bz + w * cz;
+        if (h > top[k] && h <= under + most) top[k] = h;
+      }
+    });
+    return (i, j) => { const z = Math.abs(i) <= n && Math.abs(j) <= n ? top[(i + n) * side + j + n] : NaN; return Number.isNaN(z) ? undefined : z; };
   }
   // ── Picking: the map's surface under a point of the screen (the pivot of a right-drag, a double-click's frame) ──
   // A ray from the eye against the map's triangles, keeping the nearest face the map shader draws: what the slicer
@@ -1341,8 +1421,8 @@ export async function createMapStage(canvas, pack, options = {}) {
     tilt: () => view.tilt, cutAt, slice,
     // The map's faces, for what sits on them (Cypher's Spycam, cage and hat).
     nearestFace, floorUnder,
-    // The walked floor under a point (Fade's Prowler's shadow, Nightfall's geysers).
-    ground: groundAt,
+    // The walked floor under a point (Fade's Prowler's shadow, Nightfall's geysers), and what stands on it (Phoenix's Hot Hands).
+    ground: groundAt, blocked: blockedAt, drawnFloor,
     // Fade's Nightfall stain: its pass made once with its textures, then up to two stains a frame.
     stainPass: makeStain,
     stain: s => { if (stains.length < STAINS) stains.push(s); },

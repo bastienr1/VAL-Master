@@ -1,6 +1,6 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
-// Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen; each next agent adds its pools and its draw beside theirs. Made by the stage
+// Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen, then Phoenix; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
@@ -14,6 +14,7 @@ import { createChamber, CHAMBER_KINDS, CHAMBER_MODELS, CHAMBER_ROLES } from './c
 import { createMeddle, MEDDLE_KINDS, MEDDLE_MODELS, MEDDLE_ROLES } from './meddle.js';
 import { createFade, FADE_KINDS, FADE_MODELS, FADE_ROLES } from './fade.js';
 import { createOmen, OMEN_KINDS, OMEN_MODELS, OMEN_ROLES } from './omen.js';
+import { createPhoenix, PHOENIX_KINDS, PHOENIX_MODELS, PHOENIX_ROLES } from './phoenix.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -58,6 +59,10 @@ export async function loadLayerAssets(pack) {
     console.warn('Omen is not in this abilities pack; his abilities stay on the floor.', error);
     return null;
   });
+  const phoenix = await loadAbilityAssets(pack, PHOENIX_MODELS, PHOENIX_ROLES).catch(error => {
+    console.warn('Phoenix is not in this abilities pack; his abilities stay on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
@@ -68,8 +73,9 @@ export async function loadLayerAssets(pack) {
     meddle,
     fade,
     omen,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); },
+    phoenix,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); },
   };
 }
 
@@ -111,6 +117,10 @@ export function abilityLayer(assets, source) {
     if (assets.omen) {
       const omen = createOmen(fx, assets.omen, stage);
       for (const kind of OMEN_KINDS) agents[kind] = omen;
+    }
+    if (assets.phoenix) {
+      const phoenix = createPhoenix(fx, assets.phoenix, stage);
+      for (const kind of PHOENIX_KINDS) agents[kind] = phoenix;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.
