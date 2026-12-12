@@ -41,6 +41,7 @@ import {
 import {
   floorUnder,
   followOf,
+  imageToStage,
   invert3,
   liftMatrix,
   liftVars,
@@ -51,11 +52,16 @@ import {
   type Homography,
 } from '../../lib/stage3d/floorOverlay'
 import type { FloorLayer } from '../../lib/stage3d/floorLayer'
+import { floorAlong } from '../../lib/stage3d/zoneMesh'
+import { zoneLayer, type StageZone } from '../../lib/stage3d/zoneLayer.js'
 import type { Point, ViewRect } from '../../lib/playScene'
 import type { GameMap } from '../../lib/gameContent'
 
 const LOOK_KEY = 'plays.3d.look'
 const PANEL_KEY = 'plays.3d.panel'
+const NO_ZONES: readonly StageZone[] = []
+/** How far over and under the middle of the walked floors a line of sight is followed to the floor it meets (m). */
+const GROUND_REACH = 12
 
 interface SavedLook {
   settings?: Partial<StageSettings>
@@ -335,6 +341,11 @@ export default function MapStage3D({
     }
   }, [stage, abilityPack])
 
+  // ── The callout grids (§2.40) ────────────────────────────────────────────
+  // The canvas hands the picked callouts over (`floor.zones`), and the stage lays their grids on the map's own floor.
+  const zonesRef = useRef<readonly StageZone[]>(NO_ZONES)
+  useEffect(() => (stage ? stage.addLayer(zoneLayer(() => zonesRef.current)) : undefined), [stage])
+
   // ── The floor ─────────────────────────────────────────────────────────────
   // Each frame, once the camera is placed: the svg laid on the floor, and the flat layer's symbols moved to their floor spots.
   useEffect(() => {
@@ -379,6 +390,38 @@ export default function MapStage3D({
         const p = floorUnder(overlay.matrix, overlay.inverse, overlay.width, overlay.height, clientX - rect.left, clientY - rect.top)
         if (!p || !(rect.width > 0 && rect.height > 0)) return null
         return [shown.box.x + (p[0] / rect.width) * shown.box.w, shown.box.y + (p[1] / rect.height) * shown.box.h]
+      },
+      toGround(clientX: number, clientY: number) {
+        const current = stageRef.current
+        const shown = viewRef.current
+        const canvas = canvasRef.current
+        if (!current || !shown || !canvas || !transform) return null
+        const rect = canvas.getBoundingClientRect()
+        const [w, h] = current.size()
+        // Where the line of sight passes a height: that height's own overlay, read backwards.
+        const at = (z: number): Point | null => {
+          const o = overlayFor(transform, shown.g, shown.box, w, h, (x, y) => current.project(x, y, z))
+          const inverse = o && invert3(o.matrix)
+          const p = inverse && floorUnder(o.matrix, inverse, w, h, clientX - rect.left, clientY - rect.top)
+          return p ? viewToStage(transform, shown.g, shown.box.x + (p[0] / w) * shown.box.w, shown.box.y + (p[1] / h) * shown.box.h) : null
+        }
+        const [high, low] = [current.floor + GROUND_REACH, current.floor - GROUND_REACH]
+        const [from, to] = [at(high), at(low)]
+        const hit = from && to && floorAlong(from, to, high, low, current.surface)
+        const spot = hit?.at ?? at(current.floor)
+        return spot ? { at: stageToView(transform, shown.g, spot[0], spot[1]), height: hit?.height ?? null } : null
+      },
+      zones(marks) {
+        zonesRef.current =
+          marks && transform
+            ? marks.map(m => ({
+                key: m.callout,
+                loops: m.loops.map(loop => loop.map(([u, v]) => imageToStage(transform, u, v))),
+                rooms: m.rooms.map(([outline, low, top]) => [outline.map(([u, v]) => imageToStage(transform, u, v)), low, top]),
+                color: m.color,
+                look: m.look,
+              }))
+            : NO_ZONES
       },
       onView(box: ViewRect, g: CanvasGeometry) {
         viewRef.current = { box: { ...box }, g }

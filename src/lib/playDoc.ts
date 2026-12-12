@@ -230,7 +230,21 @@ export interface MarkerElement {
 /** A throw bends at no more points than this: a bolt bounces twice at most, and a line needs a few more to follow a wall. */
 export const MAX_THROW_VIA = 6
 
-export type PlayElement = AgentElement | AbilityElement | PenElement | ArrowElement | TextElement | MarkerElement
+/**
+ * A grid over the floor a callout covers (§2.40). Only the callout's name is
+ * kept; its outline comes from the map's zones (`calloutZones.ts`). One per
+ * callout in a step.
+ */
+export interface ZoneElement {
+  kind: 'zone'
+  id: string
+  /** The callout as the app names it: "A Site". */
+  callout: string
+  /** `#rrggbb`. */
+  color: string
+}
+
+export type PlayElement = AgentElement | AbilityElement | PenElement | ArrowElement | TextElement | MarkerElement | ZoneElement
 
 export interface PlayStep {
   /** 'setup', 'execute', 'post-plant', or a slug of the name; unique within the play. */
@@ -712,6 +726,13 @@ function parseElements(
         const agent = text(e.agent)
         if (agent && el.type === 'pin') el.agent = agent
         elements.push(el)
+        break
+      }
+      case 'zone': {
+        const callout = text(e.callout).trim()
+        const key = callout.toLowerCase()
+        if (!callout || elements.some(el => el.kind === 'zone' && el.callout.toLowerCase() === key)) break
+        elements.push({ kind: 'zone', id: idFor(e), callout, color: color(e.color) })
         break
       }
       default:

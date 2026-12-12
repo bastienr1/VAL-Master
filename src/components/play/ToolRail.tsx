@@ -4,7 +4,7 @@ import { TOOLS, toolTitle } from './tools'
 interface ToolRailProps {
   tool: Tool
   onTool(tool: Tool): void
-  /** A replay is on screen: T takes a note there, so Text has no key. */
+  /** A replay is on screen: T and G are its notes', so Text and Callout grid have no key. */
   inReplay: boolean
   className?: string
 }
@@ -15,7 +15,7 @@ const FIRST_MARKER: Tool = 'spike'
 /**
  * The canvas tools as a column over the map's left edge
  * (docs/plays-editor-v2.md §2.33), in the editor and in Theatre mode alike:
- * select, pen, arrow, text and eraser, then the markers.
+ * select, pen, arrow, text, callout grid and eraser, then the markers.
  */
 export default function ToolRail({ tool, onTool, inReplay, className = '' }: ToolRailProps) {
   return (
