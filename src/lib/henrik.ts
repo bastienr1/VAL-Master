@@ -2,8 +2,7 @@ import type { Match } from './types'
 import type { PlayerConfig } from './profile'
 import { loadGameContent, getAgentRole } from './gameContent'
 import { SYNCED_QUEUES } from './matchModes'
-
-const HENRIK_API_KEY = import.meta.env.VITE_HENRIK_API_KEY
+import { henrikMatches } from './henrikApi'
 
 export interface HenrikMatchResult {
   match: Omit<Match, 'id' | 'created_at' | 'user_id' | 'match_checkin_id' | 'match_debrief_id' | 'valoplant_replay_url'>
@@ -178,9 +177,7 @@ export async function fetchRecentMatches(
 ): Promise<HenrikMatchResult[]> {
   // v3 size cap is 10 — clamp defensively
   const safeSize = Math.min(Math.max(size, 1), 10)
-  const url = `https://api.henrikdev.xyz/valorant/v3/matches/${player.region}/${encodeURIComponent(player.name)}/${encodeURIComponent(player.tag)}?mode=${mode}&size=${safeSize}&api_key=${HENRIK_API_KEY}`
-
-  const res = await fetch(url)
+  const res = await henrikMatches(player, mode, safeSize)
   if (!res.ok) {
     throw new Error(`Henrik API error: ${res.status} ${res.statusText}`)
   }
@@ -197,7 +194,7 @@ export async function fetchRecentMatches(
   const matches = data?.data ?? []
 
   if (matches.length === 0) {
-    console.warn('[henrik] API returned 200 but data array is empty', { url, status: data?.status })
+    console.warn('[henrik] API returned 200 but data array is empty', { mode, status: data?.status })
     return []
   }
 

@@ -15,7 +15,7 @@ Inputs
                comma-separated, or a Riot ID `name#tag`. Default: VAL_REPLAY_ME (PUUIDs, as
                for vrf_to_minimap.py); the first one that played this match is used.
     --raw      a saved Henrik response (`GET /valorant/v2/match/<id>`, payload under `data`).
-               Without it the match is fetched with VITE_HENRIK_API_KEY from .env.local (never
+               Without it the match is fetched with HENRIK_API_KEY from .env.local (never
                printed) and cached as <VAL_REPLAY_HOME>/cache/henrik-v2-<id>.json, the file
                fetch_henrik.py writes; an existing cache is reused.
     --region   only checked against the record's region; the v2 match endpoint does not need it.
@@ -130,7 +130,7 @@ def load_henrik(match_id, raw_path):
         return json.loads(Path(raw_path).read_text(encoding="utf-8"))["data"]
     cache = _env.cache_dir() / f"henrik-v2-{match_id}.json"
     if not cache.exists():
-        key = _env.setting("VITE_HENRIK_API_KEY", "Expected in .env.local alongside the app config.")
+        key = _env.henrik_key()
         request = urllib.request.Request(HENRIK_URL.format(match_id),
                                          headers={"Authorization": key, "User-Agent": USER_AGENT})
         try:

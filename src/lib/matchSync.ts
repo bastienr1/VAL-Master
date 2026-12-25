@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type { MatchRound, VodTag } from './types'
 import type { PlayerConfig } from './profile'
 import { sideForRound } from './roundSides'
+import { henrikMatch } from './henrikApi'
 
 // Weapon ID to display name mapping (common weapons)
 const WEAPON_NAMES: Record<string, string> = {
@@ -58,16 +59,8 @@ export async function fetchMatchRoundData(matchId: string, userId: string, playe
   }
 
   // Fetch from Henrik API
-  const apiKey = import.meta.env.VITE_HENRIK_API_KEY
-  if (!apiKey) {
-    console.error('VITE_HENRIK_API_KEY not set')
-    return null
-  }
-
   try {
-    const res = await fetch(`https://api.henrikdev.xyz/valorant/v2/match/${matchId}`, {
-      headers: { Authorization: apiKey },
-    })
+    const res = await henrikMatch(matchId)
 
     if (!res.ok) {
       console.error('Henrik API error:', res.status)

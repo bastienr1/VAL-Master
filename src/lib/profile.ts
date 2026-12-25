@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
+import { henrikAccount } from './henrikApi'
 
 export interface Profile {
   riot_name: string
@@ -76,11 +77,10 @@ export async function resolveRiotAccount(
   name: string,
   tag: string,
 ): Promise<{ puuid: string; region: string | null } | { error: string }> {
-  const key = import.meta.env.VITE_HENRIK_API_KEY
-  const url = `https://api.henrikdev.xyz/valorant/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}?api_key=${key}`
   try {
-    const res = await fetch(url)
-    if (!res.ok) return { error: `Riot ID not found (${res.status}). Check name and tag.` }
+    const res = await henrikAccount(name, tag)
+    if (res.status === 400 || res.status === 404) return { error: `Riot ID not found (${res.status}). Check name and tag.` }
+    if (!res.ok) return { error: `Could not verify the Riot ID right now (${res.status}). Try again in a moment.` }
     const json = await res.json()
     const d = json?.data ?? {}
     if (!d.puuid) return { error: 'Riot ID not found. Check name and tag.' }

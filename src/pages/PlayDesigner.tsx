@@ -91,6 +91,7 @@ import { savedAtOf } from '../lib/savedAgo'
 import { addTask, removeTask, renameTask, toggleTask } from '../lib/stepTasks'
 import { getReplayReview, type ReplayReview } from '../lib/replayVod'
 import { fetchPlayerNames } from '../lib/replayNames'
+import { henrikMatch } from '../lib/henrikApi'
 import { originBack, parseReplayTime, parseStratPage } from '../lib/strategyLink'
 import { EMPTY_CARD, isEmptyCard, parseStratCard, tagCounts, type StratCard } from '../lib/stratCard'
 import { roundLinkBack, roundsOf } from '../lib/stratRecall'
@@ -1393,7 +1394,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
     }
     // The players' names come from Henrik: every later frame carries them, and the
     // frame on screen (edited or not) gets them when they land.
-    void fetchPlayerNames(matchId, import.meta.env.VITE_HENRIK_API_KEY).then(names => {
+    void fetchPlayerNames(matchId, henrikMatch).then(names => {
       if (names.size === 0) return
       const byId = new Map<string, string>()
       for (const [subject, name] of names) {
@@ -1528,7 +1529,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
     if (!replay || !origin || replay.matchId !== origin.matchId) return
     pendingStrat.current = null
     const open = replay
-    void fetchPlayerNames(open.matchId, import.meta.env.VITE_HENRIK_API_KEY).then(() => {
+    void fetchPlayerNames(open.matchId, henrikMatch).then(() => {
       const source = frames.get()?.step
       if (!source) return
       const shot = stepFromFrame(open, source)

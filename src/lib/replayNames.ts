@@ -47,18 +47,15 @@ function writeStored(matchId: string, names: Map<string, string>) {
   }
 }
 
-/** The players' names of a match by PUUID; empty when Henrik has no key, no match or fails. */
-export function fetchPlayerNames(matchId: string, apiKey: string | undefined): Promise<Map<string, string>> {
+/** The players' names of a match by PUUID; empty when `load` (`henrikMatch`, handed in so this file runs without Vite) finds no match or fails. */
+export function fetchPlayerNames(matchId: string, load: (matchId: string) => Promise<Response>): Promise<Map<string, string>> {
   const stored = readStored(matchId)
   if (stored && stored.size > 0) return Promise.resolve(stored)
   const inFlight = pending.get(matchId)
   if (inFlight) return inFlight
   const request = (async () => {
-    if (!apiKey) return new Map<string, string>()
     try {
-      const res = await fetch(`https://api.henrikdev.xyz/valorant/v2/match/${encodeURIComponent(matchId)}`, {
-        headers: { Authorization: apiKey },
-      })
+      const res = await load(matchId)
       if (!res.ok) return new Map<string, string>()
       const names = namesFromHenrik(await res.json())
       if (names.size > 0) writeStored(matchId, names)

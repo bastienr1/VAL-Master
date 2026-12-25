@@ -45,6 +45,11 @@ def setting(name, hint=None):
     return value
 
 
+def henrik_key():
+    """HENRIK_API_KEY, or the name it had while the browser used it."""
+    return setting("HENRIK_API_KEY") or setting("VITE_HENRIK_API_KEY", "Set HENRIK_API_KEY in .env.local.")
+
+
 def home():
     return Path(setting("VAL_REPLAY_HOME", "Set it in .env.local to the replay data folder, e.g. D:\\Claude\\VAL-Master-Replays."))
 

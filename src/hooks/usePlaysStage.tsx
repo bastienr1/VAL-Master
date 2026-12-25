@@ -9,6 +9,7 @@ import type { PlayStep } from '../lib/playDoc'
 import type { Layers } from '../lib/replayLayers'
 import { replayContext } from '../lib/replayMatches'
 import { fetchPlayerNames } from '../lib/replayNames'
+import { henrikMatch } from '../lib/henrikApi'
 import { createValueStore } from '../lib/valueStore'
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map()
@@ -68,7 +69,7 @@ export function usePlaysStage(bundle: ReplayBundle | null | undefined): ReplaySt
   useEffect(() => {
     if (!open || !bundle) return
     let cancelled = false
-    fetchPlayerNames(bundle.match.matchId, import.meta.env.VITE_HENRIK_API_KEY).then(
+    fetchPlayerNames(bundle.match.matchId, henrikMatch).then(
       names => { if (!cancelled && names.size > 0) setNamed({ bundle, names }) },
       () => {},
     )

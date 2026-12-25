@@ -14,12 +14,11 @@
  */
 
 import { supabase } from './supabase'
+import { henrikContent } from './henrikApi'
 import type { MapCallout } from './playDoc'
 
 // Lives with the play document so that file stays testable without Vite.
 export type { MapCallout } from './playDoc'
-
-const HENRIK_API_KEY = import.meta.env.VITE_HENRIK_API_KEY
 
 export interface GameMap {
   uuid: string
@@ -237,9 +236,9 @@ async function fromValorantApi(): Promise<GameContentRegistry> {
 
 /** Identity only: no images, no roles, no minimap transforms. */
 async function fromHenrik(): Promise<GameContentRegistry> {
-  const body = await getJson(
-    `https://api.henrikdev.xyz/valorant/v1/content?api_key=${HENRIK_API_KEY}`,
-  )
+  const res = await henrikContent()
+  if (!res.ok) throw new Error(`henrik content → HTTP ${res.status}`)
+  const body = await res.json()
 
   const rawMaps: any[] = body?.data?.maps ?? []
   const rawAgents: any[] = body?.data?.characters ?? []

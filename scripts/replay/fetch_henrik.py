@@ -2,7 +2,7 @@
 
 Usage: python fetch_henrik.py <match-id>
 
-Reads VITE_HENRIK_API_KEY from the repo's .env.local, as the app does. The key is never printed.
+Reads HENRIK_API_KEY from the repo's .env.local. The key is never printed.
 The response is cached in <VAL_REPLAY_HOME>/cache so a match is fetched once.
 """
 import json
@@ -16,7 +16,7 @@ CACHE = _env.cache_dir()
 
 
 def api_key():
-    return _env.setting("VITE_HENRIK_API_KEY", "Expected in .env.local alongside the app config.")
+    return _env.henrik_key()
 
 
 def main():
