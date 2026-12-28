@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, Miks, then
-Vyse
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, Miks, Vyse, then
+Breach
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth, Miks twenty-fifth and Vyse twenty-sixth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth, Miks twenty-fifth, Vyse twenty-sixth and Breach twenty-seventh (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3322,6 +3322,41 @@ The app's stage beside the page at 30 moments: the same look
 (`VAL-Master-Plays/screenshots/2026-12-28-vyse-1-app-vs-page.jpg`, `-2-`, `-3-`). All 81
 played through: no error, 7.8 ms a frame (median). The 85 saved match files: no throw, no
 number missing. `npm test` 966 pass, `tsc` and ESLint on the changed files clean.
+
+**Breach, the twenty-seventh** (2026-12-28, branch `feature/breach-3d`, on top of
+`feature/vyse-3d`). The page's Aftershock, Flashpoint, Fault Line and Rolling Thunder,
+on Sunset, match 80d407de, Breach on your team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 136.2 MB, 305 models, 713 textures, 540
+roles, to be added again. No reducer change.
+
+- **Shapes** (`breachShapes.ts`, pure, tested). The bundle has every throw, strip and
+  wave. What it does not say is worked out:
+  - *who is dazed or thrown up*: everyone alive but him, his own team too, who stands in
+    the strip as it goes off (Fault Line 1.1 s after the cast, Rolling Thunder's slab by
+    slab), at most about 4 m above or below it;
+  - *who Flashpoint blinded*: the bundle's blinds that start with the flash;
+  - *how long he had it in his hands*: by the clock.
+- **Not in the bundle**: how long he charged Fault Line, so how far it runs. The app always
+  draws its full 48 m. In this match one of the eleven was shorter (21 m).
+- **The map** (`breachMap.js`, tested): where a throw goes into a wall and where it comes
+  out, the first face with open walked floor behind it (`farSide`).
+- **By eye**: where each jet, rock and bolt stands; how many jets a slab has.
+- **Ours, for the board**: the outline of Aftershock's cylinder on the floor, the edge of an
+  ally's Fault Line, a ring round Flashpoint's exit.
+- **The draw** (`breach.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_breach_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\breach_shapes_vs_page.ts` there): all 29 casts pair up (7 Aftershocks, 10
+Flashpoints, 11 Fault Lines, 1 Rolling Thunder); times within 7 ms, every wall's two sides
+within 2 cm, the same 7 blinded, the same one thrown up, the same 14 dazed and one more: a
+Waylay in the middle of her dash through the strip, whom the game left alone. The last
+round's Aftershock ends 1.4 s early, with the match.
+The app's stage beside the page at 36 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-breach-1-app-vs-page.jpg`, `-2-`, `-3-`). All 29
+played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 972 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
