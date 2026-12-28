@@ -1,7 +1,7 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
 // Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen, then Phoenix, then KAY/O, then Deadlock,
-// then Reyna's Devour, then Killjoy, then Gekko, then Hush, then Yoru, then Sage, then Jett, then Brimstone, then Neon, then Tejo; each next agent adds its pools and its draw beside theirs. Made by the stage
+// then Reyna's Devour, then Killjoy, then Gekko, then Hush, then Yoru, then Sage, then Jett, then Brimstone, then Neon, then Tejo, then Veto; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
@@ -28,6 +28,7 @@ import { createJett, JETT_KINDS, JETT_MODELS, JETT_ROLES } from './jett.js';
 import { createBrimstone, BRIMSTONE_KINDS, BRIMSTONE_MODELS, BRIMSTONE_ROLES } from './brimstone.js';
 import { createNeon, NEON_KINDS, NEON_MODELS, NEON_ROLES } from './neon.js';
 import { createTejo, TEJO_KINDS, TEJO_MODELS, TEJO_ROLES } from './tejo.js';
+import { createVeto, VETO_KINDS, VETO_MODELS, VETO_ROLES } from './veto.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -125,6 +126,10 @@ export async function loadLayerAssets(pack) {
     console.warn('Tejo is not in this abilities pack; his abilities stay on the floor.', error);
     return null;
   });
+  const veto = await loadAbilityAssets(pack, VETO_MODELS, VETO_ROLES).catch(error => {
+    console.warn('Veto is not in this abilities pack; his abilities stay on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
@@ -148,8 +153,9 @@ export async function loadLayerAssets(pack) {
     brimstone,
     neon,
     tejo,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : []), ...(killjoy ? KILLJOY_KINDS : []), ...(gekko ? GEKKO_KINDS : []), ...(hush ? HUSH_KINDS : []), ...(yoru ? YORU_KINDS : []), ...(sage ? SAGE_KINDS : []), ...(jett ? JETT_KINDS : []), ...(brimstone ? BRIMSTONE_KINDS : []), ...(neon ? NEON_KINDS : []), ...(tejo ? TEJO_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); killjoy?.dispose(); gekko?.dispose(); hush?.dispose(); yoru?.dispose(); sage?.dispose(); jett?.dispose(); brimstone?.dispose(); neon?.dispose(); tejo?.dispose(); },
+    veto,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : []), ...(killjoy ? KILLJOY_KINDS : []), ...(gekko ? GEKKO_KINDS : []), ...(hush ? HUSH_KINDS : []), ...(yoru ? YORU_KINDS : []), ...(sage ? SAGE_KINDS : []), ...(jett ? JETT_KINDS : []), ...(brimstone ? BRIMSTONE_KINDS : []), ...(neon ? NEON_KINDS : []), ...(tejo ? TEJO_KINDS : []), ...(veto ? VETO_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); killjoy?.dispose(); gekko?.dispose(); hush?.dispose(); yoru?.dispose(); sage?.dispose(); jett?.dispose(); brimstone?.dispose(); neon?.dispose(); tejo?.dispose(); veto?.dispose(); },
   };
 }
 
@@ -243,6 +249,10 @@ export function abilityLayer(assets, source) {
     if (assets.tejo) {
       const tejo = createTejo(fx, assets.tejo, stage);
       for (const kind of TEJO_KINDS) agents[kind] = tejo;
+    }
+    if (assets.veto) {
+      const veto = createVeto(fx, assets.veto, stage);
+      for (const kind of VETO_KINDS) agents[kind] = veto;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.

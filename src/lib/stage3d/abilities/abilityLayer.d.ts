@@ -27,9 +27,10 @@ import type { JettShape } from './jettShapes'
 import type { BrimstoneShape } from './brimstoneShapes'
 import type { NeonShape } from './neonShapes'
 import type { TejoShape } from './tejoShapes'
+import type { VetoShape } from './vetoShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape | GekkoShape | HushShape | YoruShape | SageShape | JettShape | BrimstoneShape | NeonShape | TejoShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape | GekkoShape | HushShape | YoruShape | SageShape | JettShape | BrimstoneShape | NeonShape | TejoShape | VetoShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, then
-Tejo
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, then
+Veto
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first and Tejo twenty-second (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second and Veto twenty-third (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3181,6 +3181,39 @@ look (`VAL-Master-Plays/screenshots/2026-12-28-tejo-1-app-vs-page.jpg`, `-2-`). 
 played through: no error, 9.7 ms a frame (median). The 85 saved match files (304 shapes in
 9 matches): no throw, no number missing. `npm test` 932 pass, `tsc` and ESLint on the
 changed files clean.
+
+**Veto, the twenty-third** (2026-12-28, branch `feature/veto-3d`, on top of
+`feature/tejo-3d`). The page's Crosscut, Chokehold, Interceptor and Evolution, on
+Fracture, match 0f3f6aa8, Veto on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 118.8 MB, 260 models, 647 textures, 456
+roles, to be added again. No reducer change.
+
+- **Shapes** (`vetoShapes.ts`, pure, tested). The bundle has every cone, trap, hold and pod;
+  it does not say when he jumped, when an Interceptor was set to work or what it shot, whom
+  a Chokehold caught, or when his devices were off. All of that is worked out:
+  - *a jump*: his own track arriving on the cone; he pressed 0.82 s before;
+  - *an Interceptor's run*: nine seconds back from its end. A charge back after 30 s is a
+    recall, after 45 s a run; when the next round started first, only its life tells;
+  - *what it shot*: what stopped near it before its time with nobody's bullet in it. Five of
+    the seven shots of the match; the other two left no trace in the bundle;
+  - *Evolution's healing*: his vitals.
+- **What the walls decide** (`vetoMap.js`). Whom the hold's wave caught, and whether Tejo's
+  pulse reached him: who has a wall in between is not (`inSight`, asked of the map).
+- **Not in the bundle, so not drawn**: the debuffs Evolution kept off him, and a trap's
+  half second of spikes when it was shot in the middle of it.
+- **The draw** (`veto.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_veto_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\veto_shapes_vs_page.ts` there): all 56 casts pair up (12 cones, 24 traps, 17 pods,
+3 Evolutions), how each ended the same; throws, landings and holds to the millisecond, the
+jumps within 51 ms, the five holds (Yoru's decoy too) within 38 ms, the times off within
+30 ms, the pods' runs within 4 ms. The app's stage beside the page at 36 moments: the same
+look but for the shot and the debuff the bundle lacks
+(`VAL-Master-Plays/screenshots/2026-12-28-veto-1-app-vs-page.jpg`, `-2-`, `-3-`). All 56
+played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 940 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
