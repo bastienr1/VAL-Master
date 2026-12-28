@@ -1,7 +1,7 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
 // Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen, then Phoenix, then KAY/O, then Deadlock,
-// then Reyna's Devour, then Killjoy, then Gekko; each next agent adds its pools and its draw beside theirs. Made by the stage
+// then Reyna's Devour, then Killjoy, then Gekko, then Hush; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
@@ -21,6 +21,7 @@ import { createDeadlock, DEADLOCK_KINDS, DEADLOCK_MODELS, DEADLOCK_ROLES } from 
 import { createDevour, DEVOUR_KINDS, DEVOUR_MODELS, DEVOUR_ROLES } from './devour.js';
 import { createKilljoy, KILLJOY_KINDS, KILLJOY_MODELS, KILLJOY_ROLES } from './killjoy.js';
 import { createGekko, GEKKO_KINDS, GEKKO_MODELS, GEKKO_ROLES } from './gekko.js';
+import { createHush, HUSH_KINDS, HUSH_MODELS, HUSH_ROLES } from './hush.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -90,6 +91,10 @@ export async function loadLayerAssets(pack) {
     console.warn('Gekko is not in this abilities pack; his abilities stay on the floor.', error);
     return null;
   });
+  const hush = await loadAbilityAssets(pack, HUSH_MODELS, HUSH_ROLES).catch(error => {
+    console.warn('Hush is not in this abilities pack; her abilities stay on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
@@ -106,8 +111,9 @@ export async function loadLayerAssets(pack) {
     devour,
     killjoy,
     gekko,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : []), ...(killjoy ? KILLJOY_KINDS : []), ...(gekko ? GEKKO_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); killjoy?.dispose(); gekko?.dispose(); },
+    hush,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : []), ...(killjoy ? KILLJOY_KINDS : []), ...(gekko ? GEKKO_KINDS : []), ...(hush ? HUSH_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); killjoy?.dispose(); gekko?.dispose(); hush?.dispose(); },
   };
 }
 
@@ -173,6 +179,10 @@ export function abilityLayer(assets, source) {
     if (assets.gekko) {
       const gekko = createGekko(fx, assets.gekko, stage);
       for (const kind of GEKKO_KINDS) agents[kind] = gekko;
+    }
+    if (assets.hush) {
+      const hush = createHush(fx, assets.hush, stage);
+      for (const kind of HUSH_KINDS) agents[kind] = hush;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.

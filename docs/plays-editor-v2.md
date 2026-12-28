@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, then Gekko
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, then Hush
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth and Gekko fifteenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth and Hush sixteenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2959,6 +2959,39 @@ in the other team's look too. All 86 played through: no error, 7.7 ms a frame
 (median). No route on Summit goes through a wall. The 85 saved match files (1,176
 shapes in 18 matches): no throw, no number missing. `npm test` 889 pass, `tsc`,
 ESLint on the changed files and the production build clean.
+
+**Hush, the sixteenth** (2026-12-28, branch `feature/hush-3d`, on top of
+`feature/gekko-3d`). The page's Flow, Displacement, Flashbulb and Suspension, on
+Summit, match 301cef9d, Hush on the other team. Their look on the page has not
+been reviewed yet (the 3D tracker says "to be reviewed"). The pack is now 90.8
+MB, 195 models, 518 textures, 320 roles, to be added again. No reducer change.
+
+- **Shapes** (`hushShapes.ts`, pure, tested). Flow with where she lands, both
+  thrown pieces with the corner where she turns them, Suspension with who hangs in
+  the air and until when. Who a flash blinded comes from the bundle; glances under
+  0.1 s are left out.
+- **Worked out, not in the bundle.** The corner: where the thrown arc meets the
+  straight leg. Who a Displacement drags in: everyone alive within 6.3 m of its
+  middle with no wall between. Who it concusses: two dragged in at once that run
+  into each other. Someone concussed by a wall on the way in is not known.
+- **Not there at all:** guns on the floor that her ultimate lifts. An ultimate
+  that caught guns only is drawn as a miss.
+- **The draw** (`hush.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_hush_app.py`): magenta and violet for his
+  team, red for the other.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\hush_shapes_vs_page.ts` there): all 36 pair up, places within 7 mm,
+corners within 7 cm, timings within 3 ms (her Flow: her way within 0.5 m, her
+landing within 23 ms). Three differences in who: round 21 has
+one player dragged in that the replay does not (before walls are looked at), round
+22 misses one concuss of half a second, round 12 misses one of two bounces. The
+app's stage beside the page at 30 moments in red: the same look but for one
+unusable camera and two brief beads in her hand
+(`VAL-Master-Plays/screenshots/2026-12-28-hush-*-app-vs-page.jpg`); 8 of them in
+his team's look too. All 36 played through: no error, 8.3 ms a frame (median). The
+85 saved match files (228 shapes in 7 matches): no throw, no number missing. `npm
+test` 897 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
