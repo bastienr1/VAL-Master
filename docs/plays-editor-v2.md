@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, then Killjoy
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, then Gekko
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth and Killjoy fourteenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth and Gekko fifteenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2922,6 +2922,43 @@ off. The app's stage beside the page at 25 moments: the same look
 played through: no error, 18 ms a frame (median). The 85 saved match files
 (1,650 devices): no throw, no number missing. `npm test` 879 pass, `tsc`, ESLint
 on the changed files and the production build clean.
+
+**Gekko, the fifteenth** (2026-12-28, branch `feature/gekko-3d`, on top of
+`feature/killjoy-3d`). The page's Mosh Pit, Dizzy, Wingman, Thrash and the
+globules they leave, on Summit, match 301cef9d, Gekko on the viewer's team. Their
+look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 86.3 MB, 188 models, 499 textures, 296 roles, to be
+added again. No reducer change.
+
+- **Shapes** (`gekkoShapes.ts`, pure, tested). Dizzy with each of her blasts and
+  her falling body, Mosh Pit with its patch, each globule by the creature it
+  holds. How Wingman ended: planted or defused (his globule's own class), killed
+  (last hit), out of time, else blown up.
+- **Worked out, not in the bundle** (`gekkoMap.js`, pure, tested): the way
+  Wingman and Thrash went (the shortest way over the walked floor from where they
+  start to where they end, at one speed; the real one is not known), and the
+  spots the goo covers (the floor within 5.7 m that connects to where Mosh
+  lands). Who was blinded, concussed or held is read from who stood there: the
+  enemy a blast ends on, those in the 15 m cone towards the nearest enemy, those
+  within Thrash's 5 m with no wall between.
+- **The draw** (`gekko.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_gekko_app.py`): each creature in its own
+  colours, blue marks for his team, red for the other.
+- **The stage's `floorUnder`** looks at the triangles of one 8 m square instead of
+  the whole map: 0.6 ms instead of 71, the same answer at 260 of 260 places. It
+  had made every Dizzy stutter for 0.4 s; the other agents gain from it too.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\gekko_shapes_vs_page.ts` there): all 86 pair up, starts and ends equal,
+timings within 14 ms but for one blast (55 ms); Wingman ends within 0.6 m. Who
+his cone caught differs in two of three blasts by one player (before walls are
+looked at). The app's stage beside the page at 55 moments: the same look, but for
+where Wingman and Thrash are on their way
+(`VAL-Master-Plays/screenshots/2026-12-28-gekko-*-app-vs-page.jpg`), 15 of them
+in the other team's look too. All 86 played through: no error, 7.7 ms a frame
+(median). No route on Summit goes through a wall. The 85 saved match files (1,176
+shapes in 18 matches): no throw, no number missing. `npm test` 889 pass, `tsc`,
+ESLint on the changed files and the production build clean.
 
 ### 2.40 Callout grids
 

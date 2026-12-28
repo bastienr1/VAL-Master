@@ -19,9 +19,10 @@ import type { KayoShape } from './kayoShapes'
 import type { DeadlockShape } from './deadlockShapes'
 import type { DevourShape } from './devourShapes'
 import type { KilljoyShape } from './killjoyShapes'
+import type { GekkoShape } from './gekkoShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape | GekkoShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

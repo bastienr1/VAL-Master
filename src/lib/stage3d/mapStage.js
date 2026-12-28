@@ -1318,8 +1318,8 @@ export async function createMapStage(canvas, pack, options = {}) {
     return layer >= 0 && pack.arrays.solid[layer * GRID * GRID + i] >= 100;
   }
   // The map's own faces, for what a layer sets on them (Cypher's Spycam on its wall, his cage and hat on the
-  // floor): the page's nearestFace() and floorUnder(), a scan over the map's triangles (once per ability:
-  // the layer keeps the answer).
+  // floor): the page's nearestFace(), a scan over all of the map's triangles (once per ability: the layer keeps
+  // the answer), and floorUnder(), over those of its 8 m square.
   const facePos = geometry.attributes.position.array, faceIdx = geometry.index.array;
   /** The face of the map nearest a point (within `reach` m): the point on it, its normal turned towards `towards`, and how far. */
   function nearestFace(p, reach, towards) {
@@ -1344,20 +1344,20 @@ export async function createMapStage(canvas, pack, options = {}) {
   /** The highest face of the map straight under (x, y), no higher than `z` and at most `depth` m below it, or null. */
   function floorUnder(x, y, z, depth = 2) {
     let best = null;
-    for (let i = 0; i < faceIdx.length; i += 3) {
+    facesNear(x, x, y, y, i => {
       const a = faceIdx[i] * 3, b = faceIdx[i + 1] * 3, c = faceIdx[i + 2] * 3;
-      if (Math.min(facePos[a], facePos[b], facePos[c]) > x || Math.max(facePos[a], facePos[b], facePos[c]) < x) continue;
-      if (Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) > y || Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) < y) continue;
-      if (Math.min(facePos[a + 2], facePos[b + 2], facePos[c + 2]) > z || Math.max(facePos[a + 2], facePos[b + 2], facePos[c + 2]) < z - depth) continue;
+      if (Math.min(facePos[a], facePos[b], facePos[c]) > x || Math.max(facePos[a], facePos[b], facePos[c]) < x) return;
+      if (Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) > y || Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) < y) return;
+      if (Math.min(facePos[a + 2], facePos[b + 2], facePos[c + 2]) > z || Math.max(facePos[a + 2], facePos[b + 2], facePos[c + 2]) < z - depth) return;
       const ax = facePos[a], ay = facePos[a + 1], az = facePos[a + 2], bx = facePos[b], by = facePos[b + 1], bz = facePos[b + 2];
       const cx = facePos[c], cy = facePos[c + 1], cz = facePos[c + 2];
       const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-      if (Math.abs(det) < 1e-9) continue;
+      if (Math.abs(det) < 1e-9) return;
       const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det, w = 1 - u - v;
-      if (u < 0 || v < 0 || w < 0) continue;
+      if (u < 0 || v < 0 || w < 0) return;
       const h = u * az + v * bz + w * cz;
       if (h <= z && h >= z - depth && (best === null || h > best)) best = h;
-    }
+    });
     return best;
   }
   let surface = null;
