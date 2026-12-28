@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, then Phoenix
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, then KAY/O
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth and Phoenix tenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth and KAY/O eleventh (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2755,6 +2755,60 @@ cast of the saved matches (1,298 in 33 of 85 files: 285 Blazes, 314 Hot Hands,
 stand-in for the stage and the effects kit: no throw, no position, size or
 colour that is not a number, every pool used. `npm test` 829 pass, `tsc`
 clean, ESLint clean, the production build clean.
+
+**KAY/O, the eleventh** (2026-12-28, branch `feature/kayo-3d`, from main
+7ab6be6). The page's FRAG/ment, FLASH/drive, ZERO/point and NULL/cmd, on
+Corrode, match 2c2bf382, KAY/O on the other team. His look on the page has not
+been reviewed yet (the 3D tracker says "to be reviewed"). His models, textures
+and roles (`ky*`) are in the pack: now 66.9 MB, 168 models, 396 textures, 178
+roles; it has to be added again under Settings → 3D packs. No reducer change:
+everything is worked out from a 0.9.x file.
+
+- **Shapes** (`kayoShapes.ts`, pure, tested), from the bundle's own records.
+  `fragment`: it sticks at its `pop`; from there four charges a second apart,
+  each going off half-way, at the game's own times, those before it closed.
+  `flashdrive`: it goes off at its `pop`, 1.6 s after an overhand throw, 1.0 s
+  underhand; sooner means it hit something, and that hit is worked out from the
+  flight (0.8 s before the flash; his grenades leave a surface as a mirror
+  would, at 0.4 of their speed, so the bounce gives the way out of it).
+  `zeropoint`: the pulse 1.0 s after the knife sticks; gone before that, it was
+  shot, unless the round was over. `nullcmd`: each pulse from where he stood;
+  killed while it runs he goes down, and he was raised when his health is full
+  as that ends.
+- **Who is suppressed** is not in the bundle. It is every enemy alive that a
+  pulse reaches as it passes them: 15 m in 0.36 s from the knife, for 8 s; 42.5
+  m across in 0.7 s from the ultimate, for 4 s after each pulse; until they die.
+  A player held by both wears one icon, the one that ends last.
+- **KAY/O** (`kayo.js`): the page's draws, materials and pools, made by a script
+  (`C:\Claude-tools\map-3d\checks\gen_kayo_app.py`: run it again after a
+  change to the page's KAY/O). The soft light, ring and blind mark are
+  Phoenix's, his own when Phoenix is not in the pack. His body in the ultimate
+  is drawn on the size of the page's player cylinder, as Phoenix's fire is.
+- **Marks on the map's surfaces** (`layerKit.marksPass` and `layerKit.mark`,
+  new in `mapStage.js`): the rings the pulses cut in floors and walls are drawn
+  on the map's own surface, in their own pass after the stains. It is made only
+  for a layer that asks for it, and its shaders are built as the layer loads:
+  the first knife took a 1 s frame before that, 0.14 s since.
+- **A pack without KAY/O's** parts: KAY/O keeps his 2D symbols, the console
+  says so once, and the other agents still draw.
+
+**Checked** on 2026-12-28, Corrode 2c2bf382. The shapes against the page's
+files (`C:\Claude-tools\map-3d\checks\kayo_shapes_vs_page.ts`): all 54 pair up
+(10 FRAG/ments, 14 FLASH/drives, 27 ZERO/points, 3 NULL/cmds), launches,
+landings and flashes to the millisecond, charges and pulses within 8 ms, places
+within 0.015 m, the same players suppressed, starting and ending within 27 ms.
+The bundle leaves out ten glancing blinds of 26 to 156 ms. In the dev server,
+the app's own stage, ability layer and packs (imported by the app's own code
+into a throwaway browser profile, signed out) beside the page at the same match
+time, eye and direction, 38 moments: the same models, colours, sizes and places
+(`VAL-Master-Plays/screenshots/2026-12-28-kayo-*-app-vs-page.jpg`; other
+agents' smokes hide him in some of the page's pictures; the random spreads of
+lightning and shards differ); no error. Every life of that match played through
+in both teams' looks: no error, 8 to 12 ms a frame (median). The shapes of
+every saved match (522 in 15 of 85 files: 80 FRAG/ments, 164 FLASH/drives, 251
+ZERO/points, 27 NULL/cmds): no throw, no number missing. `npm test` 852 pass,
+`tsc` clean, ESLint clean, the production build clean. Not seen beside the
+page: a knife shot before its pulse (the match has none).
 
 ### 2.40 Callout grids
 
