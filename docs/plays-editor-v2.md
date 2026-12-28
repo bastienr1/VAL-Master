@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, then KAY/O
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, then Deadlock
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth and KAY/O eleventh (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh and Deadlock twelfth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2809,6 +2809,58 @@ every saved match (522 in 15 of 85 files: 80 FRAG/ments, 164 FLASH/drives, 251
 ZERO/points, 27 NULL/cmds): no throw, no number missing. `npm test` 852 pass,
 `tsc` clean, ESLint clean, the production build clean. Not seen beside the
 page: a knife shot before its pulse (the match has none).
+
+**Deadlock, the twelfth** (2026-12-28, branch `feature/deadlock-3d`, on top of
+KAY/O's `feature/kayo-3d`: merge that one first). The page's GravNet, Sonic
+Sensor, Barrier Mesh and Annihilation, on Corrode, match 2c2bf382, Deadlock on
+the other team. Her look on the page has not been reviewed yet (the 3D tracker
+says "to be reviewed"). Her models, textures and roles (`dl*`) are in the pack:
+66.9 MB, 168 models, 396 textures, 199 roles; it has to be added again under
+Settings → 3D packs. No reducer change.
+
+- **Shapes** (`deadlockShapes.ts`, pure, tested), from the bundle's own records.
+  `gravnet`: the throw, the patch, and each player netted until they pull it
+  off. `sensor`: placed, armed, then how it ends: triggered, shot, switched off
+  by her death, picked up, or still there when the round is won. `fissure`: its
+  eruption 0.5 s after it hears someone, and the enemies standing in its 9 x 9
+  m then, who are concussed (the bundle does not say who). `barriermesh`: the
+  throw, the root and its nodes, each with its own end. `annihilation`: the
+  shot, missed after 1.5 s, or who it caught (the enemy in the ball), their
+  way back, the end.
+- **What the map decides** (`deadlockMap.js`, `faceRay.js`, pure, tested): the
+  bundle has no place for a barrier's nodes, the ultimate's bounce or the net's
+  floor. They are worked out once per ability from the map itself: a node is a
+  25 cm ball flying level to a wall, a ramp or 10 m; the shot runs 40 m with one
+  bounce; the net covers the floor reached from its middle to 6.1 m.
+  `layerKit.ray`, new in `mapStage.js`, is the ray against the map's faces; it
+  looks only at the squares it crosses.
+- **Deadlock** (`deadlock.js`): the page's draws, materials and pools, made by a
+  script (`C:\Claude-tools\map-3d\checks\gen_deadlock_app.py`: run it again
+  after a change to the page's Deadlock). The soft lights, ring and ribbon are
+  Phoenix's and KAY/O's, her own when they are not in the pack. The net is blue
+  for both teams, as in the game; the rest has the team's colour.
+- **Not the same as the page**: the caught player's figure still stands inside
+  the cocoon, where the page hides it (the figures are the stage's own).
+- **A pack without Deadlock's** parts: she keeps her 2D symbols, the console
+  says so once, and the other agents still draw.
+
+**Checked** on 2026-12-28, Corrode 2c2bf382. The shapes against the page's
+files (`C:\Claude-tools\map-3d\checks\deadlock_shapes_vs_page.ts`): all 73
+pair up (26 sensors, 12 eruptions, 17 nets, 16 barriers, 2 ultimates), times
+within 2 ms (arming within 58 ms), places within 8 mm, the same 12 players
+concussed. Worked out from the map: the 52 nodes stand 5 mm off (median, worst
+37 cm); one hangs 1.8 m over the floor in the game, on something the map's model
+does not have, and stands on the floor here. The net's floor differs by 4 % of
+its area (median; 27 % at one low wall the game's net crosses). The ultimate's
+turn is up to 1.3 m off, its aim being in whole degrees in the bundle. In the
+dev server, the app's own stage, ability layer and packs beside the page at the
+same match time, eye and direction, 39 moments: the same models, colours, sizes
+and places (`VAL-Master-Plays/screenshots/2026-12-28-deadlock-*-app-vs-page.jpg`;
+the loose cables, sparks and rocks are spread differently); no error. Every life
+of that match played through: no error, 8 ms a frame (median), the longest frame
+0.15 s, the first time a piece is drawn. Seven moments in the ally look: no
+error. The shapes of every saved match (396 in 8 of 85 files: 62 nets, 181 sensors, 42 eruptions, 92 barriers, 19 ultimates): no throw, no number missing.
+`npm test` 862 pass, `tsc` clean, ESLint clean, the production build clean.
 
 ### 2.40 Callout grids
 

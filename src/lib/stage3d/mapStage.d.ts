@@ -4,6 +4,7 @@
  */
 
 import type { PackScene } from './mapPackFormat'
+import type { FaceRay } from './abilities/faceRay.js'
 
 export type BoardKey = 'a' | 'b' | 'c' | 'd'
 export type BlurMode = 'dof' | 'band' | 'off'
@@ -177,6 +178,11 @@ export interface StageLayerKit {
   drawnFloor(
     x: number, y: number, reach: number, step: number, walked: (i: number, j: number) => number | undefined, most: number,
   ): (i: number, j: number) => number | undefined
+  /**
+   * A ray against the map's own faces: how far along `dir` from `from` the nearest is, within `most` m, and its normal. Deadlock's
+   * barrier nodes and the way of her Annihilation. The first call sorts the map's triangles, as drawnFloor's does.
+   */
+  ray: FaceRay
   /**
    * Fade's Nightfall stain over the map's surfaces: its pass, made once from its textures (three's textures: the henna,
    * the zone and border masks, the leading edge, the cells and the flow map).

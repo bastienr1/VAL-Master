@@ -16,9 +16,10 @@ import type { FadeShape } from './fadeShapes'
 import type { OmenShape } from './omenShapes'
 import type { PhoenixShape } from './phoenixShapes'
 import type { KayoShape } from './kayoShapes'
+import type { DeadlockShape } from './deadlockShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

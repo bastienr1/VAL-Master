@@ -24,6 +24,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { surfaceField } from './zoneMesh.ts';
+import { rayCaster } from './abilities/faceRay.js';
 
 const DEG = Math.PI / 180;
 const clampJ = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1400,6 +1401,8 @@ export async function createMapStage(canvas, pack, options = {}) {
       for (let f = S8.first[s]; f < S8.first[s + 1]; f++) visit(S8.list[f] * 3);
     }
   }
+  /** A ray against the map's faces, `(from, dir, most)` as faceRay.js has it (Deadlock's nodes, her Annihilation). */
+  const castRay = rayCaster(facePos, faceIdx, facesNear);
   /**
    * The drawn floor round a point, on a grid of `step` m out to `reach` m: at each node the highest face of the map no more than
    * `most` m over the height `walked(i, j)` gives there (undefined where nothing is wanted), else that height. The first call
@@ -1504,7 +1507,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     // The map's faces, for what sits on them (Cypher's Spycam, cage and hat).
     nearestFace, floorUnder,
     // The walked floor under a point (Fade's Prowler's shadow, Nightfall's geysers), and what stands on it (Phoenix's Hot Hands).
-    ground: groundAt, blocked: blockedAt, drawnFloor,
+    ground: groundAt, blocked: blockedAt, drawnFloor, ray: castRay,
     // A storey's surface from above, as the slicer leaves it (the callout grids, §2.40).
     surfaceUnder,
     // Fade's Nightfall stain: its pass made once with its textures, then up to two stains a frame.

@@ -133,23 +133,23 @@ const KAYO = {
 } as const
 /** His flash: the overhand throw's class, and the underhand's. */
 const FLASH = /(^|\.)Projectile_C_Grenadier_Flash(_\w+)?_C$/
-const isA = (thing: { cls: string }, cls: string) => thing.cls === cls || thing.cls.endsWith(`.${cls}`)
-const spotOf = (e: ReplayEffect): Vec3 => [e.x, e.y, e.z as number]
+export const isA = (thing: { cls: string }, cls: string) => thing.cls === cls || thing.cls.endsWith(`.${cls}`)
+export const spotOf = (e: ReplayEffect): Vec3 => [e.x, e.y, e.z as number]
 
-const sideOf = (bundle: ReplayBundle, subject: string | null): KayoSide =>
+export const sideOf = (bundle: ReplayBundle, subject: string | null): KayoSide =>
   bundle.players.find(p => p.subject === subject)?.team === 'ENEMY' ? 'enemy' : 'ally'
 /** When the round that holds `t` gives way to the next (its actors go then). */
-const roundEnd = (bundle: ReplayBundle, t: number) => bundle.rounds.find(r => r.buyStartMs > t)?.buyStartMs ?? Infinity
+export const roundEnd = (bundle: ReplayBundle, t: number) => bundle.rounds.find(r => r.buyStartMs > t)?.buyStartMs ?? Infinity
 
 /** A player's middle while alive, [t, x, y, z] on the stage's axes, from `from` to `to`. */
-function wayOf(rows: Row[], from: number, to: number): KayoPath {
+export function wayOf(rows: Row[], from: number, to: number): KayoPath {
   const path: KayoPath = []
   for (const [t, x, y, , alive, , z] of rows) if (alive === 1 && t >= from && t <= to) path.push([t, ...stagePoint([x, y, z as number])])
   return path
 }
 
 /** A thrown thing's flight to where it ended, every 10 ms (cm). */
-function flightOf(e: ReplayEffect, stop: number, end: Vec3): Sample[] {
+export function flightOf(e: ReplayEffect, stop: number, end: Vec3): Sample[] {
   const samples = samplesOf(e, e.start, stop).filter(s => s[0] < stop)
   if (!samples.length || samples[0][0] > e.start) samples.unshift([e.start, spotOf(e), samples[0]?.[2] ?? [0, 0, 0]])
   return fillFlight(samples, stop, end, null)
