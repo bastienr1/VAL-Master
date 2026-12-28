@@ -2120,7 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, then Yoru
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, then
+Sage
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth and Yoru seventeenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth and Sage eighteenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3029,6 +3030,41 @@ the page at 35 moments in red, 8 of them in his team's look: the same look
 through: no error, 11.4 ms a frame (median). The 85 saved match files (419 shapes
 in 10 matches): no throw, no number missing. `npm test` 904 pass, `tsc` and ESLint
 on the changed files clean.
+
+**Sage, the eighteenth** (2026-12-28, branch `feature/sage-3d`, on top of
+`feature/yoru-3d`). The page's Barrier Orb, Slow Orb, Healing Orb and
+Resurrection, on Summit, match 301cef9d, Sage on the other team. Their look on
+the page has not been reviewed yet (the 3D tracker says "to be reviewed"). The
+pack is now 101.9 MB, 219 models, 559 textures, 361 roles, to be added again. No
+reducer change.
+
+- **Shapes** (`sageShapes.ts`, pure, tested). Each wall as its four blocks, each
+  with its own end; the Slow Orb with its bounces; who was healed and who came
+  back.
+- **Worked out, not in the bundle.** A block broke a second before its actor went,
+  unless the round took it. The ice's squares are a flood over the walked floor
+  (`sageMap.js`: 2 m squares, 15 at most, up a step of 1.1 m, down 2.1). The heal
+  has no effect: the life that rises by three every 0.15 s says who and when (the
+  bundle has some E casts up to 0.7 s late). `effect` is -1 minus the cast's index
+  for a heal and a revival, as Omen's.
+- **Not there.** How much each shot took off a block is not in the bundle: a block
+  shot at stays whole until it bursts. The wear of its last five seconds is drawn,
+  it is the same for every wall.
+- **The draw** (`sage.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_sage_app.py`): teal for her team, red in the
+  ice for the other. The page hides who comes back while the crystal grows; the
+  app's players are the stage's own, so that is left out.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\sage_shapes_vs_page.ts` there): all 43 pair up (17, 15, 10, 1), 47 blocks
+break within 2 ms, 217 of the 225 squares of ice are the game's (the others are
+equally far ones it did not take), heals start within 1 ms. When the Healing Orb
+came up in her hand is up to 0.5 s off. The app's stage beside the page at 24
+moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-sage-*-app-vs-page.jpg`). All 43 played
+through: no error, 8.3 ms a frame (median). The 85 saved match files (992 shapes
+in 31 matches): no throw, no number missing. `npm test` 911 pass, `tsc` and
+ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
