@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, then
-Neon
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, then
+Tejo
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth and Neon twenty-first (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first and Tejo twenty-second (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3148,6 +3148,39 @@ The app's stage beside the page at 24 moments: the same look
 played through: no error, 8.5 ms a frame (median). The 85 saved match files (2,905
 shapes in 22 matches): no throw, no number missing. `npm test` 925 pass, `tsc` and
 ESLint on the changed files clean.
+
+**Tejo, the twenty-second** (2026-12-28, branch `feature/tejo-3d`, on top of
+`feature/neon-3d`). The page's Stealth Drone, Special Delivery, Guided Salvo and
+Armageddon, on Fracture, match 0f3f6aa8, Tejo on the player's own team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 114.4 MB, 235 models, 625 textures, 433
+roles, to be added again. No reducer change.
+
+- **Shapes** (`tejoShapes.ts`, pure, tested). The drone's and the rockets' ways come from
+  the bundle's `pawns` (ten a second, rounded through), the grenade's from its flight, the
+  strip's start and direction from its manager. The blasts of a rocket and of the strip's
+  steps come at fixed times after the landing and the cast.
+- **Who the pulse suppresses is worked out**: every enemy its front passes within 16 m,
+  unless a wall is in between (`tejoMap.js`, `inSight`, asked of the map). The replay's own
+  17 pulses say so: all nine players hit had a clear line, all seven in reach and not hit
+  had none.
+- **Who the grenade concusses is worked out too**: everyone within 5.25 m, his own team
+  included. Walls are not asked: the match has no case that tells.
+- **The strip's floor** (`tejoMap.js`, `stepHeights`). The bundle has the height of some of
+  its 16 steps; the rest are the map's.
+- **The draw** (`tejo.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_tejo_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\tejo_shapes_vs_page.ts` there): all 86 casts pair up (21 drones, 21 grenades, 42
+rockets, 2 strikes); launches, landings and the grenade's blasts to the millisecond, the
+rockets' and the strip's blasts within 11 ms; the drone's way within 0.37 m, a rocket's
+within 0.78 m (0.11 m on average), the strip's steps within 0.12 m; all nine suppressions
+and all six concussions the same. The app's stage beside the page at 24 moments: the same
+look (`VAL-Master-Plays/screenshots/2026-12-28-tejo-1-app-vs-page.jpg`, `-2-`). All 86
+played through: no error, 9.7 ms a frame (median). The 85 saved match files (304 shapes in
+9 matches): no throw, no number missing. `npm test` 932 pass, `tsc` and ESLint on the
+changed files clean.
 
 ### 2.40 Callout grids
 
