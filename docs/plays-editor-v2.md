@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, Miks, Vyse, then
-Breach
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, Miks, Vyse, Breach, then
+Waylay
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth, Miks twenty-fifth, Vyse twenty-sixth and Breach twenty-seventh (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth, Miks twenty-fifth, Vyse twenty-sixth, Breach twenty-seventh and Waylay twenty-eighth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3357,6 +3357,42 @@ The app's stage beside the page at 36 moments: the same look
 (`VAL-Master-Plays/screenshots/2026-12-28-breach-1-app-vs-page.jpg`, `-2-`, `-3-`). All 29
 played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
 number missing. `npm test` 972 pass, `tsc` and ESLint on the changed files clean.
+
+**Waylay, the twenty-eighth** (2026-12-28, branch `feature/waylay-3d`, on top of
+`feature/breach-3d`). The page's Saturate, Lightspeed, Refract and Convergent Paths,
+on Sunset, match 80d407de, Waylay on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 139.7 MB, 312 models, 732 textures, 559
+roles, to be added again. No reducer change.
+
+- **Shapes** (`waylayShapes.ts`, pure, tested). The bundle has every ball, marker and
+  strip. What it does not say is worked out:
+  - *Lightspeed* has no record of its own: her Q cast and her track give it. A second dash
+    is drawn when she moves more than 3 m in the 0.4 s after it would start;
+  - *who is slowed*: everyone alive but her, her own team too, within 6 m as Saturate
+    bursts, or in a band of Convergent Paths as it opens;
+  - *where Saturate stops in the air*: a second after the throw, if it has not landed;
+  - *how long she had it in her hands*: by the clock.
+- **The map**: only the floor under the burst and the strip (`stage.ground`), so she has no
+  map file of her own.
+- **By eye**: how many shards, claws and sparks; the ribbons are kept a little longer than
+  the game's, so her way reads.
+- **Ours, for the board**: the rim of Saturate's circle, the edge of the strip, the ring
+  that runs down on Refract's marker and round a slowed player.
+- **Not done**: her own figure stays up inside the ball of light while she flies back (the
+  3D page hides it).
+- **The draw** (`waylay.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_waylay_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\waylay_shapes_vs_page.ts` there): all 24 casts pair up (5 Saturates, 8
+Lightspeeds, 8 Refracts, 3 Convergent Paths); times within 8 ms, places within 1 cm, the
+same 4 slowed by Saturate and the same 4 by Convergent Paths. Her way through a dash is
+from ten rows a second: 8 cm off on average, 0.7 m at most.
+The app's stage beside the page at 39 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-waylay-1-app-vs-page.jpg` to `-4-`). All 24
+played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 978 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 

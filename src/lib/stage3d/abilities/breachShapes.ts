@@ -93,7 +93,7 @@ const CLS = { charge: 'Projectile_Breach_4_FusionBlast_C', blast: 'GameObject_Br
 const RAD = Math.PI / 180
 
 /** Someone's way with where they face. */
-function turnedWay(bundle: ReplayBundle, who: string | null | undefined, from: number, to: number): TejoPath {
+export function turnedWay(bundle: ReplayBundle, who: string | null | undefined, from: number, to: number): TejoPath {
   return who ? rowsOf(bundle, who).filter(r => r[0] >= from && r[0] <= to).map(([t, x, y, yaw, , , z]) => [t, ...stagePoint([x, y, z as number]), yaw]) : []
 }
 /** The way he threw it: its first speed, or the way it points. */
@@ -104,7 +104,7 @@ function thrown(e: ReplayEffect): Vec3 {
   return [Math.cos(pitch) * Math.sin(yaw), Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch)]
 }
 /** Someone who is held from `from` for `lasts`, or until they die or the round ends. */
-function heldBy(bundle: ReplayBundle, who: string, from: number, lasts: number, stop: number): KayoHold {
+export function heldBy(bundle: ReplayBundle, who: string, from: number, lasts: number, stop: number): KayoHold {
   const last = Math.min(from + lasts, stop), to = Math.round(deathIn(bundle, who, from, last) ?? last)
   return { who, from, to, path: wayOf(rowsOf(bundle, who), from - 100, to + 350) }
 }
