@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, then Reyna's Devour
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, then Killjoy
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth and Reyna's Devour thirteenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth and Killjoy fourteenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2886,6 +2886,42 @@ less often). The app's stage beside the page at 19 moments: the same look
 turn differently). All 28 played through: no error, 15 ms a frame (median). The
 saved matches (1,215 in 60 of 85 files): no throw, no number missing. `npm test` 868 pass,
 `tsc`, ESLint and the production build clean.
+
+**Killjoy, the fourteenth** (2026-12-28, branch `feature/killjoy-3d`, on top of
+`feature/reyna-devour-3d`). The page's Nanoswarm, Turret, Alarmbot and Lockdown,
+on Summit, match 301cef9d, Killjoy on the viewer's team. Their look on the page
+has not been reviewed yet (the 3D tracker says "to be reviewed"). The pack is
+now 76.8 MB, 181 models, 436 textures, 231 roles, to be added again. No reducer
+change.
+
+- **Movements in the pack**: her devices move by their bones. A model can carry a
+  `rig` (`abilityPackFormat.ts`: each bone's way through each movement, 0.2 MB
+  for all four) beside its `parts`, where an app from before it does not look, so
+  the new pack still opens there. `killjoy.js` poses the mesh each frame.
+- **Shapes** (`killjoyShapes.ts`, pure, tested). A Nanoswarm's zone is paired to
+  its grenade by place. What switches her devices off: more than 40 m away for
+  2 s (2 s to wake once she is back), KAY/O's suppression, her death. How each
+  ended: last hit as it closed (destroyed), with the round, or called back; an
+  Alarmbot that closes with an enemy within 8 m burst. A Lockdown without its
+  wave was destroyed; its wave holds the enemies within 32.5 m for 8 s.
+- **Not in the bundle, so not in the app**: the Turret's alarms, aim and shots
+  (it only sweeps), and the Alarmbot's real run (a straight line to its target).
+  The 3D page has them from the raw replay.
+- **The draw** (`killjoy.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_killjoy_app.py`): blue, violet and teal for
+  her team, red for the other.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\killjoy_shapes_vs_page.ts` there): all 92 devices pair up, starts and
+ends equal, places within 1 cm, switched off and on within 0.1 s. Four end
+differently: an Alarmbot that burst on something other than an enemy player and
+one destroyed without a hit read as called back, a Turret called back as the
+round ended reads as the round's, one grenade was switched off after it was set
+off. The app's stage beside the page at 25 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-killjoy-*-app-vs-page.jpg`). All 92
+played through: no error, 18 ms a frame (median). The 85 saved match files
+(1,650 devices): no throw, no number missing. `npm test` 879 pass, `tsc`, ESLint
+on the changed files and the production build clean.
 
 ### 2.40 Callout grids
 

@@ -92,6 +92,16 @@ test('a baked pose reads when it holds whole frames, and is refused otherwise', 
   assert.throws(() => parseAbilityPackHeader(json(posed), SIZE), /cypher-camera pose.run has the wrong size/)
 })
 
+test('a rig reads when each of its movements lies inside its array, and is refused otherwise', () => {
+  const rigged = header() as ReturnType<typeof header> & { models: Record<string, { rig?: unknown }> }
+  const clip = { frames: 3, fps: 30, first: 24, seconds: 0.07 }
+  rigged.models['cypher-camera'].rig = { bones: ['Root', 'Head'], used: [0, 1], clips: { deploy: clip }, part: 'model/cypher-camera/rig' }
+  ;(rigged.files as Record<string, unknown>)['model/cypher-camera/rig'] = { offset: 830, length: 200, bytes: (24 + 72) * 4, encoding: 'gzip', type: 'f32' }
+  assert.equal(parseAbilityPackHeader(json(rigged), SIZE).models['cypher-camera'].rig?.clips.deploy.frames, 3)
+  clip.frames = 4
+  assert.throws(() => parseAbilityPackHeader(json(rigged), SIZE), /cypher-camera deploy movement lies outside its rig/)
+})
+
 test('a model whose sections hold more triangles than its indices is refused', () => {
   const h = header()
   h.models['cypher-camera'].sections = [{ material: 0, first: 0, triangles: 5 }]

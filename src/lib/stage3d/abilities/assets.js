@@ -33,7 +33,9 @@ export async function loadAbilityAssets(pack, modelNames, roleNames) {
     await Promise.all(Object.keys(meta.parts).filter(part => part.startsWith('pose.')).map(async part => {
       poses[part.slice(5)] = new Float32Array(await pack.modelPart(name, part));
     }));
-    models[name] = { meta, geometry: g, bone: bone ? new Uint8Array(bone) : null, poses };
+    // A rig (Killjoy's devices): each bone's way through each movement.
+    const moves = meta.rig ? new Float32Array(await pack.modelPart(name, 'rig')) : null;
+    models[name] = { meta, geometry: g, bone: bone ? new Uint8Array(bone) : null, poses, rig: meta.rig ?? null, moves };
   }));
   await Promise.all(roleNames.map(async role => {
     const found = pack.role(role);

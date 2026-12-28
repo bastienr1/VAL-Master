@@ -28,7 +28,7 @@ export interface OpenAbilityPack {
   info: AbilityPackInfo
   header: AbilityPackHeader
   /** One of a model's arrays as it was before packing (gzip opened); null when the model has none. */
-  modelPart(model: string, part: AbilityModelPartName): Promise<ArrayBuffer | null>
+  modelPart(model: string, part: AbilityModelPartName | 'rig'): Promise<ArrayBuffer | null>
   /** A texture's PNG by what the effects code uses it for (`roles`), with whether it repeats there; null when unknown. */
   role(name: string): { png: Blob; repeat: boolean; srgb: boolean } | null
 }
@@ -153,7 +153,7 @@ export async function openAbilityPack(): Promise<OpenAbilityPack | null> {
     info: infoOf(header, file.size),
     header,
     async modelPart(model, part) {
-      const name = header.models[model]?.parts[part]
+      const name = part === 'rig' ? header.models[model]?.rig?.part : header.models[model]?.parts[part]
       if (!name) return null
       const entry = header.files[name]
       const bytes = slice(name)
