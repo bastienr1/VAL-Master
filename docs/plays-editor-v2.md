@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, then
-Veto
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, then
+Skye
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second and Veto twenty-third (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third and Skye twenty-fourth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3214,6 +3214,39 @@ look but for the shot and the debuff the bundle lacks
 (`VAL-Master-Plays/screenshots/2026-12-28-veto-1-app-vs-page.jpg`, `-2-`, `-3-`). All 56
 played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
 number missing. `npm test` 940 pass, `tsc` and ESLint on the changed files clean.
+
+**Skye, the twenty-fourth** (2026-12-28, branch `feature/skye-3d`, on top of
+`feature/veto-3d`). The page's Regrowth, Trailblazer, Guiding Light and Seekers, on
+Lotus, match 00931947, Skye on your team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 124.0 MB, 277 models, 662 textures, 476
+roles, to be added again. No reducer change.
+
+- **Shapes** (`skyeShapes.ts`, pure, tested). The bundle has every zone, wolf, hawk and
+  seeker with its way. What it does not say is worked out:
+  - *a zone she never pressed* is gone within 0.6 s: not drawn;
+  - *who a zone heals*: teammates within its 18 m whose health rises while it stands;
+  - *the wolf's leap*: where it goes faster than a wolf can run (7.45 m/s);
+  - *who its burst dazes*: enemies within 3.5 m; the walls decide the rest (`inSight` of
+    `tejoMap.js`, asked of the map);
+  - *when a seeker sees its target*: it hesitates for a moment, then goes from 6.5 to
+    7.5 m/s. How one ended: shot, its target died, or an enemy within 2 m (caught).
+- **Not in the bundle, so not drawn**: the shots a wolf took before the last one.
+- **By eye**: the hawk's wing beat and how it leans, the pulse of the seekers' petals. The
+  game's own clips for those are packed in a way we cannot read.
+- **The draw** (`skye.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_skye_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\skye_shapes_vs_page.ts` there): all 78 casts pair up (5 zones, 19 wolves, 45
+hawks, 9 seekers), how each wolf and seeker ended the same; ends to the millisecond but for
+the zones (within 73 ms), leaps within 30 ms, the same two dazes and four healings, 51 of
+the 54 blinds (the other three lasted under 0.2 s and are not in the bundle), 7 of the 8
+times a seeker saw its target within 0.24 s (the eighth saw it as it came out). The app's
+stage beside the page at 24 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-skye-1-app-vs-page.jpg`, `-2-`). All 78 played
+through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no number
+missing. `npm test` 948 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 

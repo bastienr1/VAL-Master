@@ -94,7 +94,7 @@ const RAD = Math.PI / 180
 const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 /** The way of the pawn an effect is, from the bundle's pawns: [t, x, y, z, yaw], in time order. */
-function pawnWay(bundle: ReplayBundle, cls: RegExp, owner: string | null, from: number, to: number): TejoPath {
+export function pawnWay(bundle: ReplayBundle, cls: RegExp, owner: string | null, from: number, to: number): TejoPath {
   let best: TejoPath = [], off = 400
   for (const p of bundle.pawns?.items ?? []) {
     if (!cls.test(p.cls) || p.owner !== owner || Math.abs(p.from - from) >= off) continue
@@ -104,7 +104,7 @@ function pawnWay(bundle: ReplayBundle, cls: RegExp, owner: string | null, from: 
   return best
 }
 /** A way with samples a tenth of a second apart, rounded through them every 20 ms (each leg as fast at its ends as its neighbours let it be). */
-function rounded(way: TejoPath): TejoPath {
+export function rounded(way: TejoPath): TejoPath {
   const out: TejoPath = []
   const speed = (i: number, k: 1 | 2 | 3) => { const a = way[Math.max(i - 1, 0)], b = way[Math.min(i + 1, way.length - 1)]; return b[0] > a[0] ? (b[k] - a[k]) / (b[0] - a[0]) : 0 }
   for (let i = 0; i + 1 < way.length; i++) {
@@ -120,7 +120,7 @@ function rounded(way: TejoPath): TejoPath {
 }
 
 /** A stay of someone's, cut by their death and the round's end. */
-function holdOf(bundle: ReplayBundle, who: string, from: number, lasts: number, stop: number): KayoHold {
+export function holdOf(bundle: ReplayBundle, who: string, from: number, lasts: number, stop: number): KayoHold {
   const end = Math.min(from + lasts, stop), to = Math.round(deathIn(bundle, who, from, end) ?? end)
   return { who, from, to, path: wayOf(rowsOf(bundle, who), from - 100, to + 350) }
 }
