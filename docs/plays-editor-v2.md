@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, then Hush
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, then Yoru
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth and Hush sixteenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth and Yoru seventeenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2992,6 +2992,43 @@ unusable camera and two brief beads in her hand
 his team's look too. All 36 played through: no error, 8.3 ms a frame (median). The
 85 saved match files (228 shapes in 7 matches): no throw, no number missing. `npm
 test` 897 pass, `tsc` and ESLint on the changed files clean.
+
+**Yoru, the seventeenth** (2026-12-28, branch `feature/yoru-3d`, on top of
+`feature/hush-3d`). The page's Fakeout, Blindside, Gatecrash and Dimensional
+Drift, on Summit, match 301cef9d, Yoru on the other team. Their look on the page
+has not been reviewed yet (the 3D tracker says "to be reviewed"). The pack is now
+96.6 MB, 209 models, 533 textures, 335 roles, to be added again. No reducer
+change.
+
+- **Shapes** (`yoruShapes.ts`, pure, tested). Fakeout with its own run, the shot
+  that cracks it, the flash 0.6 s later and who it blinds; Blindside with its
+  bounce and flash; Gatecrash with how it ended (jumped to, faked, run out, lost
+  with him); Dimensional Drift from his cast to where he comes out.
+- **Worked out, not in the bundle.** The jump: his own track is somewhere else from
+  one sample to the next, beside the tether; its moment is 0.47 s before the tether
+  goes. The drift has no effect of its own (`effect` is -1 minus the cast's index,
+  as Omen's): its start and end come from what he holds.
+- **A choice, not the game's.** The decoy is a man of black liquid for both teams.
+  In the game enemies see a plain Yoru; here that would hide which one is real.
+- **His run** is 15 frames for 26,314 vertices. The pack keeps them as whole
+  numbers in one `pose.frames` part (3.8 MB, not 9.5): `yoRun` in `yoru.js` reads
+  its bytes, they are not the f32 a pose usually is.
+- **The draw** (`yoru.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_yoru_app.py`): blue for his team, red for
+  the other. The page tints his cylinder while he jumps or drifts; the app's
+  players are the stage's own, so that is left out.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\yoru_shapes_vs_page.ts` there): all 49 pair up (15, 9, 22, 3), the three
+jumps to the millisecond, places within 0.3 m on the way (median 5 mm; where he
+jumps from up to 0.7 m, the replay has ten places a second), the end of a drift
+within 57 ms. Glances under 0.2 s are on the page only (5). A blinded player who
+dies stops being drawn as blinded here; the page goes on. The app's stage beside
+the page at 35 moments in red, 8 of them in his team's look: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-yoru-*-app-vs-page.jpg`). All 49 played
+through: no error, 11.4 ms a frame (median). The 85 saved match files (419 shapes
+in 10 matches): no throw, no number missing. `npm test` 904 pass, `tsc` and ESLint
+on the changed files clean.
 
 ### 2.40 Callout grids
 

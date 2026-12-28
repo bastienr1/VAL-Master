@@ -1,7 +1,7 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
 // Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen, then Phoenix, then KAY/O, then Deadlock,
-// then Reyna's Devour, then Killjoy, then Gekko, then Hush; each next agent adds its pools and its draw beside theirs. Made by the stage
+// then Reyna's Devour, then Killjoy, then Gekko, then Hush, then Yoru; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
@@ -22,6 +22,7 @@ import { createDevour, DEVOUR_KINDS, DEVOUR_MODELS, DEVOUR_ROLES } from './devou
 import { createKilljoy, KILLJOY_KINDS, KILLJOY_MODELS, KILLJOY_ROLES } from './killjoy.js';
 import { createGekko, GEKKO_KINDS, GEKKO_MODELS, GEKKO_ROLES } from './gekko.js';
 import { createHush, HUSH_KINDS, HUSH_MODELS, HUSH_ROLES } from './hush.js';
+import { createYoru, YORU_KINDS, YORU_MODELS, YORU_ROLES } from './yoru.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -95,6 +96,10 @@ export async function loadLayerAssets(pack) {
     console.warn('Hush is not in this abilities pack; her abilities stay on the floor.', error);
     return null;
   });
+  const yoru = await loadAbilityAssets(pack, YORU_MODELS, YORU_ROLES).catch(error => {
+    console.warn('Yoru is not in this abilities pack; his abilities stay on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
@@ -112,8 +117,9 @@ export async function loadLayerAssets(pack) {
     killjoy,
     gekko,
     hush,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : []), ...(killjoy ? KILLJOY_KINDS : []), ...(gekko ? GEKKO_KINDS : []), ...(hush ? HUSH_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); killjoy?.dispose(); gekko?.dispose(); hush?.dispose(); },
+    yoru,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : []), ...(killjoy ? KILLJOY_KINDS : []), ...(gekko ? GEKKO_KINDS : []), ...(hush ? HUSH_KINDS : []), ...(yoru ? YORU_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); killjoy?.dispose(); gekko?.dispose(); hush?.dispose(); yoru?.dispose(); },
   };
 }
 
@@ -183,6 +189,10 @@ export function abilityLayer(assets, source) {
     if (assets.hush) {
       const hush = createHush(fx, assets.hush, stage);
       for (const kind of HUSH_KINDS) agents[kind] = hush;
+    }
+    if (assets.yoru) {
+      const yoru = createYoru(fx, assets.yoru, stage);
+      for (const kind of YORU_KINDS) agents[kind] = yoru;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.
