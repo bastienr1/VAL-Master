@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, then
-Skye
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, then
+Miks
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third and Skye twenty-fourth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth and Miks twenty-fifth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3247,6 +3247,43 @@ stage beside the page at 24 moments: the same look
 (`VAL-Master-Plays/screenshots/2026-12-28-skye-1-app-vs-page.jpg`, `-2-`). All 78 played
 through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no number
 missing. `npm test` 948 pass, `tsc` and ESLint on the changed files clean.
+
+**Miks, the twenty-fifth** (2026-12-28, branch `feature/miks-3d`, on top of
+`feature/skye-3d`). The page's M-pulse, Harmonize, Waveform and Bassquake, on
+Lotus, match 00931947, Miks on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 126.1 MB, 287 models, 683 textures, 501
+roles, to be added again. No reducer change.
+
+- **Shapes** (`miksShapes.ts`, pure, tested). The bundle has every speaker, smoke and
+  Bassquake; of Harmonize it only has the cast. What it does not say is worked out:
+  - *who a speaker heals*: teammates below full health within 5.5 m, while they are there;
+    *who it dazes*: enemies within 5.25 m at a beat with no wall in between;
+  - *who Harmonize was for*: the teammate closest to his aim, within 15 degrees, that no
+    wall hides (`pickOption`, with `inSight` of `tejoMap.js`); with nobody there, himself;
+  - *how long it lasts*: eight seconds, again from every kill by either of the two, until
+    one of them dies or the round ends;
+  - *who Bassquake deafens*: everyone in the 60 degree, 40 m wedge at the clap, his own
+    team too, but not a Reyna in Dismiss.
+- **By eye**: how the smoke's bands and rims come together, the stim's flame (the game's
+  is a flipbook), the spikes and ripples on the ground.
+- **Ours, for the board**: the outline of the healing ground between beats is stronger than
+  the game's; a ring at a stimmed player's feet shows how long is left; a short wave runs
+  from Miks to who he stims.
+- **The draw** (`miks.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_miks_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\miks_shapes_vs_page.ts` there): all 95 casts pair up (20 speakers, 19
+Harmonizes, 54 smokes, 2 Bassquakes), smokes and speakers to the millisecond, beats within
+9 ms; every Harmonize for the same player, the same five kills that renew it, ends within
+9 ms; the same five deafened. Healing: 19 of 21 stretches (starts within 0.13 s, ends within
+0.21 s); one player the bundle has at full health and one stretch of 0.35 s at the edge
+are missed. Nobody was dazed by a speaker in this match, so that part is only unit tested.
+The app's stage beside the page at 24 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-miks-1-app-vs-page.jpg`, `-2-`). All 95 played
+through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no number
+missing. `npm test` 957 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
