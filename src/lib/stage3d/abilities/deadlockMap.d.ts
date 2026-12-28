@@ -10,5 +10,5 @@ export function netFloor(
   ground: (x: number, y: number) => number | null,
   blocked: (x: number, y: number, over: number) => boolean,
   at: readonly number[],
-  reach?: number,
+  reach?: number, step?: number,
 ): { at(dx: number, dy: number): number | undefined; toEdge(dx: number, dy: number): number }

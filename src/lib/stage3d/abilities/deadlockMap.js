@@ -52,9 +52,9 @@ export const NET = { fine: 0.1, reach: 6.1, step: 0.5, solid: 0.3, under: 0.1 };
 /**
  * That floor: the spots reached from the middle in steps of 10 cm, no more than half a metre up or down at a step and not through anything
  * solid from 30 cm up. `ground(x, y)` and `blocked(x, y, over)` are the stage's. Under another floor (a bridge) the grid knows the upper one
- * only: the whole disc, at the net's own height. `reach`: another ability's (Gekko's Mosh Pit). `at(dx, dy)`: the height there or undefined; `toEdge(dx, dy)`: how far the net's edge is.
+ * only: the whole disc, at the net's own height. `reach`, `step`: another ability's (Gekko's Mosh Pit, Brimstone's Incendiary). `at(dx, dy)`: the height there or undefined; `toEdge(dx, dy)`: how far the net's edge is.
  */
-export function netFloor(ground, blocked, at, reach = NET.reach) {
+export function netFloor(ground, blocked, at, reach = NET.reach, step = NET.step) {
   const heights = new Map([['0,0', at[2]]]), line = [[0, 0]], edge = [], under = ground(at[0], at[1]);
   const open = !Number.isFinite(under) || Math.abs(under - at[2]) > 1;
   for (let k = 0; k < line.length; k++) {
@@ -63,7 +63,7 @@ export function netFloor(ground, blocked, at, reach = NET.reach) {
       const a = i + di, b = j + dj, key = `${a},${b}`;
       if (heights.has(key) || Math.hypot(a, b) * NET.fine > reach) continue;
       const x = at[0] + a * NET.fine, y = at[1] + b * NET.fine, walked = open ? null : ground(x, y), z = open ? at[2] : Number.isFinite(walked) ? walked - NET.under : NaN;
-      if (!open && (!Number.isFinite(z) || Math.abs(z - h) > NET.step || blocked(x, y, NET.solid))) { edge.push([a * NET.fine, b * NET.fine]); continue; }
+      if (!open && (!Number.isFinite(z) || Math.abs(z - h) > step || blocked(x, y, NET.solid))) { edge.push([a * NET.fine, b * NET.fine]); continue; }
       heights.set(key, z); line.push([a, b]);
     }
   }

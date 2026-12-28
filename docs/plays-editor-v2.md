@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, then
-Jett
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, then
+Brimstone
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth and Jett nineteenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth and Brimstone twentieth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3088,6 +3088,34 @@ The app's stage beside the page at 16 moments: the same look
 through: no error, 8.4 ms a frame (median). The 85 saved match files (583 shapes in
 57 matches): no throw, no number missing. `npm test` 914 pass, `tsc` and ESLint on
 the changed files clean.
+
+**Brimstone, the twentieth** (2026-12-28, branch `feature/brimstone-3d`, on top of
+`feature/jett-3d`). The page's Stim Beacon, Incendiary, Sky Smoke and
+Orbital Strike, on Summit, match dfe2c8b4, Brimstone on your team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 107.0 MB, 226 models, 589 textures, 395
+roles, to be added again. No reducer change.
+
+- **Shapes** (`brimstoneShapes.ts`, pure, tested). Flights from their own samples,
+  spots and times from the bundle. Who the beacon stims is not in the bundle: it is
+  who of his team has a foot in the circle (6 m and the body's 42 cm), and four
+  seconds more after they leave. The strike's beam lights 2.0 s after the cast and
+  shuts 3.3 s later, always.
+- **The fire's floor** (`brimstoneMap.js`). The bundle does not have the cells the
+  fire covers: they are worked out on the walked floor from where the shell stops
+  (`deadlockMap.js`'s `netFloor`, 4.15 m, no step over 35 cm).
+- **The draw** (`brimstone.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_brimstone_app.py`). The strike's column is cut at
+  22 m and fades to its top, and thins out seen from above, so the round stays readable.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\brimstone_shapes_vs_page.ts` there): all 46 pair up, times the same, flights
+within 3 cm, the five stims within 7 ms, the five fires on the same floor to 97 to
+100 %. The app's stage beside the page at 31 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-brimstone-1-app-vs-page.jpg`, `-2-`). All 46
+played through: no error, 8.5 ms a frame (median). The 85 saved match files (1,772
+shapes in 26 matches): no throw, no number missing. `npm test` 919 pass, `tsc` and
+ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
