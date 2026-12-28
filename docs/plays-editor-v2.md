@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, then
-Brimstone
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, then
+Neon
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth and Brimstone twentieth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth and Neon twenty-first (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3115,6 +3115,38 @@ within 3 cm, the five stims within 7 ms, the five fires on the same floor to 97 
 (`VAL-Master-Plays/screenshots/2026-12-28-brimstone-1-app-vs-page.jpg`, `-2-`). All 46
 played through: no error, 8.5 ms a frame (median). The 85 saved match files (1,772
 shapes in 26 matches): no throw, no number missing. `npm test` 919 pass, `tsc` and
+ESLint on the changed files clean.
+
+**Neon, the twenty-first** (2026-12-28, branch `feature/neon-3d`, on top of
+`feature/brimstone-3d`). The page's Fast Lane, Relay Bolt, High Gear and
+Overdrive, on Summit, match dfe2c8b4, Neon on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 111.1 MB, 226 models, 604 textures, 412
+roles, to be added again. No reducer change.
+
+- **Shapes** (`neonShapes.ts`, pure, tested). The lane's start, yaw, length and times,
+  the bolt's flight and its two circles come from the bundle. Worked out: who a wall
+  blinds (85 cm to each side of it), who a blast concusses (5 m and their own body),
+  the runs (what she holds, or a speed only High Gear gives) and the slides (her E
+  charge going).
+- **Overdrive's beam is inferred.** The bundle does not say when she fires: the beam is
+  drawn where an enemy's health drops with her aim on them. A beam that hits nobody is
+  not drawn.
+- **The lane's floor** (`neonMap.js`). Its points, 1.25 m apart, are put on the walked
+  floor and end where the floor does; the beam's end is found on the map.
+- **The draw** (`neon.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_neon_app.py`). The walls are solid, as in the game.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\neon_shapes_vs_page.ts` there): the five lanes, four bolts and the Overdrive
+pair up, times the same, the lane's points within 10 cm, all seven blinds (they start up
+to 0.23 s off), all three concussions, all seven beam hits; both beams within 50 ms. Of
+115 runs 112 pair up (two of the others are before the round's start), every one of
+their slides to the millisecond, their starts 58 ms off on average and 0.5 s at most.
+The app's stage beside the page at 24 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-neon-1-app-vs-page.jpg`, `-2-`). All 123
+played through: no error, 8.5 ms a frame (median). The 85 saved match files (2,905
+shapes in 22 matches): no throw, no number missing. `npm test` 925 pass, `tsc` and
 ESLint on the changed files clean.
 
 ### 2.40 Callout grids
