@@ -23,9 +23,10 @@ import type { GekkoShape } from './gekkoShapes'
 import type { HushShape } from './hushShapes'
 import type { YoruShape } from './yoruShapes'
 import type { SageShape } from './sageShapes'
+import type { JettShape } from './jettShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape | GekkoShape | HushShape | YoruShape | SageShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape | GekkoShape | HushShape | YoruShape | SageShape | JettShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

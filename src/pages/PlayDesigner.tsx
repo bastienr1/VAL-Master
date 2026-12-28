@@ -45,6 +45,7 @@ import { gekkoShapes } from '../lib/stage3d/abilities/gekkoShapes'
 import { hushShapes } from '../lib/stage3d/abilities/hushShapes'
 import { yoruShapes } from '../lib/stage3d/abilities/yoruShapes'
 import { sageShapes } from '../lib/stage3d/abilities/sageShapes'
+import { jettShapes } from '../lib/stage3d/abilities/jettShapes'
 import { parseCanvasSizes, type CanvasSizes } from '../lib/canvasSizes'
 import { CANVAS_SKINS, canvasSkin, nextCanvasSkin, type CanvasSkinId } from '../lib/canvasSkins'
 import type { GameAgent } from '../lib/gameContent'
@@ -828,7 +829,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   // device), their symbols stay off the floor.
   const [kinds3d, setKinds3d] = useState<ReadonlySet<string> | null>(null)
   const shapes3d = useMemo(
-    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle), ...cloveShapes(replay.bundle), ...cypherShapes(replay.bundle), ...reynaShapes(replay.bundle), ...chamberShapes(replay.bundle), ...meddleShapes(replay.bundle), ...fadeShapes(replay.bundle), ...omenShapes(replay.bundle), ...phoenixShapes(replay.bundle), ...kayoShapes(replay.bundle), ...deadlockShapes(replay.bundle), ...devourShapes(replay.bundle), ...killjoyShapes(replay.bundle), ...gekkoShapes(replay.bundle), ...hushShapes(replay.bundle), ...yoruShapes(replay.bundle), ...sageShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
+    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle), ...cloveShapes(replay.bundle), ...cypherShapes(replay.bundle), ...reynaShapes(replay.bundle), ...chamberShapes(replay.bundle), ...meddleShapes(replay.bundle), ...fadeShapes(replay.bundle), ...omenShapes(replay.bundle), ...phoenixShapes(replay.bundle), ...kayoShapes(replay.bundle), ...deadlockShapes(replay.bundle), ...devourShapes(replay.bundle), ...killjoyShapes(replay.bundle), ...gekkoShapes(replay.bundle), ...hushShapes(replay.bundle), ...yoruShapes(replay.bundle), ...sageShapes(replay.bundle), ...jettShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
     [replay],
   )
   const drawn3d = useMemo(() => {

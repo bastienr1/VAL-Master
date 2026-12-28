@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, then
-Sage
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, then
+Jett
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth and Sage eighteenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth and Jett nineteenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3065,6 +3065,29 @@ moments: the same look
 through: no error, 8.3 ms a frame (median). The 85 saved match files (992 shapes
 in 31 matches): no throw, no number missing. `npm test` 911 pass, `tsc` and
 ESLint on the changed files clean.
+
+**Jett, the nineteenth** (2026-12-28, branch `feature/jett-3d`, on top of
+`feature/sage-3d`). The page's Cloudburst, on Summit, match 301cef9d,
+Jett on your team; her other three have nothing to place on the map.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 102.0 MB, 222 models, 563 textures, 368
+roles, to be added again. No reducer change.
+
+- **Shapes** (`jettShapes.ts`, pure, tested). The ball from its own samples (every
+  8 to 16 ms, so where she bent it is in them) until it stops; the smoke where the
+  zone is, for its three seconds.
+- **The draw** (`jett.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_jett_app.py`). From Jett on the generators share
+  `gen_lib.py`, which works out what each agent uses of the page's helpers, and the
+  comparison with the page's files is `shapes_vs_page.ts` there.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\jett_shapes_vs_page.ts` there): all 6 pair up, times and places the same.
+The app's stage beside the page at 16 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-jett-1-app-vs-page.jpg`). All 6 played
+through: no error, 8.4 ms a frame (median). The 85 saved match files (583 shapes in
+57 matches): no throw, no number missing. `npm test` 914 pass, `tsc` and ESLint on
+the changed files clean.
 
 ### 2.40 Callout grids
 
