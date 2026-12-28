@@ -1,6 +1,7 @@
 // The ability layer (docs/plays-editor-v2.md §2.39): the game's abilities drawn on the 3D stage with their
 // own models, at the heights the replay file gives, as the 3D test page draws them. One agent at a time:
-// Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen, then Phoenix, then KAY/O, then Deadlock; each next agent adds its pools and its draw beside theirs. Made by the stage
+// Raze, then Sova, then Clove, then Cypher, then Reyna, then Chamber, then Clove's Meddle, then Fade, then Omen, then Phoenix, then KAY/O, then Deadlock,
+// then Reyna's Devour; each next agent adds its pools and its draw beside theirs. Made by the stage
 // (`stage.addLayer`), it asks `source` each frame what to draw: the replay's time and the shapes up then,
 // or null for nothing.
 
@@ -17,6 +18,7 @@ import { createOmen, OMEN_KINDS, OMEN_MODELS, OMEN_ROLES } from './omen.js';
 import { createPhoenix, PHOENIX_KINDS, PHOENIX_MODELS, PHOENIX_ROLES } from './phoenix.js';
 import { createKayo, KAYO_KINDS, KAYO_MODELS, KAYO_ROLES } from './kayo.js';
 import { createDeadlock, DEADLOCK_KINDS, DEADLOCK_MODELS, DEADLOCK_ROLES } from './deadlock.js';
+import { createDevour, DEVOUR_KINDS, DEVOUR_MODELS, DEVOUR_ROLES } from './devour.js';
 import { loadAbilityAssets } from './assets.js';
 
 const RAZE_KINDS = ['paint', 'satchel', 'boombot', 'rocket'];
@@ -73,6 +75,11 @@ export async function loadLayerAssets(pack) {
     console.warn('Deadlock is not in this abilities pack; her abilities stay on the floor.', error);
     return null;
   });
+  // Reyna's Devour on its own: a pack made before it still draws her Leer.
+  const devour = await loadAbilityAssets(pack, DEVOUR_MODELS, DEVOUR_ROLES).catch(error => {
+    console.warn('Devour is not in this abilities pack; it stays on the floor.', error);
+    return null;
+  });
   return {
     raze,
     sova,
@@ -86,8 +93,9 @@ export async function loadLayerAssets(pack) {
     phoenix,
     kayo,
     deadlock,
-    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : [])]),
-    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); },
+    devour,
+    kinds: new Set([...RAZE_KINDS, ...(sova ? SOVA_KINDS : []), ...(clove ? CLOVE_KINDS : []), ...(cypher ? CYPHER_KINDS : []), ...(reyna ? REYNA_KINDS : []), ...(chamber ? CHAMBER_KINDS : []), ...(meddle ? MEDDLE_KINDS : []), ...(fade ? FADE_KINDS : []), ...(omen ? OMEN_KINDS : []), ...(phoenix ? PHOENIX_KINDS : []), ...(kayo ? KAYO_KINDS : []), ...(deadlock ? DEADLOCK_KINDS : []), ...(devour ? DEVOUR_KINDS : [])]),
+    dispose() { raze.dispose(); sova?.dispose(); clove?.dispose(); cypher?.dispose(); reyna?.dispose(); chamber?.dispose(); meddle?.dispose(); fade?.dispose(); omen?.dispose(); phoenix?.dispose(); kayo?.dispose(); deadlock?.dispose(); devour?.dispose(); },
   };
 }
 
@@ -141,6 +149,10 @@ export function abilityLayer(assets, source) {
     if (assets.deadlock) {
       const deadlock = createDeadlock(fx, assets.deadlock, stage);
       for (const kind of DEADLOCK_KINDS) agents[kind] = deadlock;
+    }
+    if (assets.devour) {
+      const devour = createDevour(fx, assets.devour);
+      for (const kind of DEVOUR_KINDS) agents[kind] = devour;
     }
     // Each shape is drawn on its own: one that throws is left out from then on (said once in the console),
     // and the rest of the replay goes on. Thrown out of update(), the error would stop the stage's loop.

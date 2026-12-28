@@ -2120,7 +2120,7 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, then Deadlock
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, then Reyna's Devour
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2129,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh and Deadlock twelfth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth and Reyna's Devour thirteenth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2861,6 +2861,31 @@ of that match played through: no error, 8 ms a frame (median), the longest frame
 0.15 s, the first time a piece is drawn. Seven moments in the ally look: no
 error. The shapes of every saved match (396 in 8 of 85 files: 62 nets, 181 sensors, 42 eruptions, 92 barriers, 19 ultimates): no throw, no number missing.
 `npm test` 862 pass, `tsc` clean, ESLint clean, the production build clean.
+
+**Reyna's Devour, the thirteenth** (2026-12-28, branch
+`feature/reyna-devour-3d`, on top of Deadlock's `feature/deadlock-3d`). The
+page's soul orb and its drain, on Corrode, match 2c2bf382, a Reyna on each team.
+Its look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). Its own module beside her Leer, so an older pack still draws Leer;
+the pack is now 68.1 MB, 174 models, 399 textures, 205 roles, to be added again.
+No reducer change.
+
+- **Shapes** (`devourShapes.ts`, pure, tested): each orb from its record; her Q
+  cast while it is up starts the drain (of two orbs up, the one she looks at).
+  Never used, it ran out at 3 s, or her Dismiss took it. Her ultimate's own
+  drain (`HealPool_AutoActivate`) has no orb and starts by itself.
+- **The draw** (`devour.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_devour_app.py`): violet for her team, red
+  for the other, as the game's `_FOE` systems.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\devour_shapes_vs_page.ts` there): all 28 orbs pair up, births, uses and
+ends equal, places within 1 cm, her way within 0.8 m (the bundle samples it
+less often). The app's stage beside the page at 19 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-devour-app-vs-page.jpg`; the streaks
+turn differently). All 28 played through: no error, 15 ms a frame (median). The
+saved matches (1,215 in 60 of 85 files): no throw, no number missing. `npm test` 868 pass,
+`tsc`, ESLint and the production build clean.
 
 ### 2.40 Callout grids
 
