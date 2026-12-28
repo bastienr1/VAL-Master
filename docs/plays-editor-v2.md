@@ -2120,8 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, then
-Miks
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, Miks, then
+Vyse
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2130,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth and Miks twenty-fifth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth, Miks twenty-fifth and Vyse twenty-sixth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -3284,6 +3284,44 @@ The app's stage beside the page at 24 moments: the same look
 (`VAL-Master-Plays/screenshots/2026-12-28-miks-1-app-vs-page.jpg`, `-2-`). All 95 played
 through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no number
 missing. `npm test` 957 pass, `tsc` and ESLint on the changed files clean.
+
+**Vyse, the twenty-sixth** (2026-12-28, branch `feature/vyse-3d`, on top of
+`feature/miks-3d`). The page's Razorvine, Shear, Arc Rose and Steel Garden,
+on Abyss, match f3818694, Vyse on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 133.7 MB, 299 models, 701 textures, 522
+roles, to be added again. No reducer change.
+
+- **Shapes** (`vyseShapes.ts`, pure, tested). The bundle has every trap, line, wall, rose
+  and Steel Garden. What it does not say is worked out:
+  - *who the vines hurt*: a player in reach who loses exactly ten points at once;
+  - *when Arc Rose was used*: her charge goes while the rose is still there; who it
+    blinded is in the bundle's blinds;
+  - *who Steel Garden jams*: every enemy within 28 m of where she stood 0.4 s after the
+    cast, as it goes off 4.4 s after it;
+  - *taken back or shot*: from when the charge came back.
+- **The map** (`vyseMap.js`, tested): the floor the vines cover (`netFloor`, in the game's
+  squares of 1.6 m, `fireCells` of `brimstoneMap.js`), where Shear's line ends
+  (`shearLine`: straight away from the wall she hit, 12 m at most), where a rose's bolt
+  went into a wall (`roseEntry`).
+- **By eye**: where each vine stands, the flames, the steel's shine.
+- **Ours, for the board**: traps and roses stay faintly visible while they are hidden, with
+  a pulse when an enemy is near enough to see them; a ring at a jammed player's feet shows
+  how long is left.
+- **The draw** (`vyse.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_vyse_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\vyse_shapes_vs_page.ts` there): all 80 casts of rounds 1 to 22 pair up (28 traps,
+23 Shears, 25 roses, 4 Steel Gardens); traps, walls and uses within 4 ms, the same end
+for each, Shear's lines within 5 cm, the same four jammed, 13 bolts through a wall within
+16 cm. The vines' floor: 97 of every 100 m² the page has, 3 % more in all. A rose far away
+opens up to 0.19 s early. Left out: four blinds of under 0.06 s, which the bundle does not
+have. One hit by the vines is in the bundle and not on the page.
+The app's stage beside the page at 30 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-vyse-1-app-vs-page.jpg`, `-2-`, `-3-`). All 81
+played through: no error, 7.8 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 966 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 
