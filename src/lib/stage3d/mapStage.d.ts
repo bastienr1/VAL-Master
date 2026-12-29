@@ -4,6 +4,7 @@
  */
 
 import type { PackScene } from './mapPackFormat'
+import type { FaceRay } from './abilities/faceRay.js'
 
 export type BoardKey = 'a' | 'b' | 'c' | 'd'
 export type BlurMode = 'dof' | 'band' | 'off'
@@ -178,6 +179,11 @@ export interface StageLayerKit {
     x: number, y: number, reach: number, step: number, walked: (i: number, j: number) => number | undefined, most: number,
   ): (i: number, j: number) => number | undefined
   /**
+   * A ray against the map's own faces: how far along `dir` from `from` the nearest is, within `most` m, and its normal. Deadlock's
+   * barrier nodes and the way of her Annihilation. The first call sorts the map's triangles, as drawnFloor's does.
+   */
+  ray: FaceRay
+  /**
    * Fade's Nightfall stain over the map's surfaces: its pass, made once from its textures (three's textures: the henna,
    * the zone and border masks, the leading edge, the cells and the flow map).
    */
@@ -188,6 +194,16 @@ export interface StageLayerKit {
    */
   stain(s: {
     at: number[]; fx: number[]; front: number; alpha: number; dissolve: number; edge: number[]; lit: number; line: number[]; flow: number; deep: number[]
+  }): void
+  /** The rings and waves over the map's surfaces: their pass, made once from its pattern (three's texture: rows of triangles). */
+  marksPass(pattern: unknown): void
+  /**
+   * One this frame (up to eight): where a ball (`sphere` 1) or an upright cylinder of radius `r` (m) round `at` meets the map's surfaces,
+   * in display colour `tint`: a line `width` m wide, a trail of `trail` m behind it, a faint `fill`, the pattern (`web`, 0 to 1), only
+   * within `high` m above and below `at`.
+   */
+  mark(m: {
+    at: number[]; r: number; tint: number[]; alpha: number; width?: number; trail?: number; fill?: number; web?: number; sphere?: 0 | 1; high?: number
   }): void
 }
 

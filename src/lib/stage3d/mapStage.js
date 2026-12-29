@@ -24,6 +24,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { surfaceField } from './zoneMesh.ts';
+import { rayCaster } from './abilities/faceRay.js';
 
 const DEG = Math.PI / 180;
 const clampJ = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -669,6 +670,79 @@ export async function createMapStage(canvas, pack, options = {}) {
     for (const cap of caps) put(sheet, capCutOnly(cap.userData.band), cap);
   }
 
+  // ── Marks on the map's surfaces (KAY/O's rings and waves) ────────────────────
+  // Rings an ability draws over the map's own surfaces, floors, boxes and walls alike, where a ball (sphere 1: the distance from `at`) or an
+  // upright cylinder (sphere 0: the distance across) of radius r meets them: a firm line `width` m wide at its edge, a trail behind it for
+  // `trail` m, a faint fill, and a pattern (`web`: rows of triangles round it, tex_gradient_nonUniformBlur_03) in its outer part; only within
+  // `high` m above and below `at`. A pass of its own, as the stain's (made when an ability first asks for it, `layerKit.marksPass`);
+  // drawn only while there are any. From the 3D test page, as it is.
+  const MARKS = 8;
+  const markVec = (...v) => uniformArray(Array.from({ length: MARKS }, () => new THREE.Vector4(...v)), 'vec4');
+  const markAt = markVec(0, 0, -1e4, 0), markTint = markVec(0, 0, 0, 0), markLook = markVec(1, 1, 0, 1), markMore = markVec(0, 0, 0, 0);
+  const marks = [], markMeshes = [], markMaterials = [];
+  /** Frames the pass is still drawn empty once made: its shaders are built then, not at the first ring. */
+  let markWarm = 0;
+  /** One for this frame. `tint` in display colours. */
+  function markOn({ at, r, tint, alpha, width = 0.2, trail = 0, fill = 0, web = 0, sphere = 0, high = 1e3 }) {
+    if (alpha > 0.003 && r > 0.02 && marks.length < MARKS) marks.push({ at, r, tint, alpha: Math.min(alpha, 1), width, trail, fill, web, sphere, high });
+  }
+  function marksApply() {
+    for (let i = 0; i < MARKS; i++) {
+      const s = marks[i];
+      if (!s) { markAt.array[i].set(0, 0, -1e4, 0); markTint.array[i].w = 0; continue; }
+      markAt.array[i].set(...s.at, s.r); markTint.array[i].set(...s.tint, s.alpha);
+      markLook.array[i].set(s.width, Math.max(s.trail, 0.001), s.fill, s.sphere); markMore.array[i].set(s.web, s.high, s.trail > 0 ? 1 : 0, 0);
+    }
+    for (const m of markMeshes) {
+      m.visible = (marks.length > 0 || markWarm > 0) && (!m.userData.of || m.userData.of.visible);
+      if (m.userData.of) m.position.copy(m.userData.of.position);
+    }
+    if (markWarm > 0) markWarm--;
+    marks.length = 0;
+  }
+  const fwidthOf = v => abs(dFdx(v)).add(abs(dFdy(v)));
+  /** Round a centre, 0 to 1, without the seam where it starts again. */
+  const markAround = (y, x) => {
+    const a = atan(y, x).div(2 * Math.PI), b = fract(a);
+    return select(fwidthOf(a).lessThan(fwidthOf(b).add(0.0001)), a, b);
+  };
+  function markMaterial(pattern, clip) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
+    m.depthFunc = THREE.LessEqualDepth; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
+    m.colorNode = Fn(() => {
+      const p = positionWorld;
+      clip(p);
+      let colour = vec3(0), alpha = float(0);
+      for (let i = 0; i < MARKS; i++) {
+        const at = markAt.element(i), tint = markTint.element(i), look = markLook.element(i), more = markMore.element(i);
+        const d = p.sub(at.xyz), flat = d.xy.length(), s = mix(flat, d.length(), look.w), behind = at.w.sub(s), inside = step(0, behind);
+        // Never thinner than a pixel and a half, so it holds from far.
+        const soft = max(fwidthOf(s), 0.001), w = max(look.x, soft.mul(1.5));
+        const line = smoothstep(soft.negate(), 0, behind).mul(smoothstep(w, w.add(soft), behind).oneMinus());
+        const wake = clamp(behind.div(look.y), 0, 1).oneMinus(), trail = wake.mul(wake).mul(inside).mul(more.z).mul(0.45);
+        const around = markAround(d.y, d.x);
+        const web = texture(pattern, vec2(around.mul(round(at.w.mul(1.1)).add(1)), behind.div(2.4))).r.mul(inside).mul(smoothstep(0.35, 1, s.div(max(at.w, 0.01)))).mul(more.x);
+        const k = max(max(line, trail), max(look.z.mul(inside), web)).mul(tint.w).mul(smoothstep(more.y.mul(0.85), more.y, abs(d.z)).oneMinus());
+        colour = tint.xyz.mul(k).add(colour.mul(k.oneMinus())); alpha = k.add(alpha.mul(k.oneMinus()));
+      }
+      Discard(alpha.lessThan(0.004));
+      return vec4(untoneHeld(colour.div(max(alpha, 0.001))), alpha);
+    })();
+    markMaterials.push(m);
+    return m;
+  }
+  function makeMarks(pattern) {
+    if (markMeshes.length) return;
+    markWarm = 2;
+    const put = (geo, clip, of) => {
+      const m = new THREE.Mesh(geo, markMaterial(pattern, clip));
+      m.frustumCulled = false; m.visible = false; m.renderOrder = -1; m.userData.of = of;
+      scene.add(m); markMeshes.push(m);
+    };
+    put(geometry, mapCutOnly, null);
+    for (const cap of caps) put(sheet, capCutOnly(cap.userData.band), cap);
+  }
+
   // ── Caps and lids (FLAT_FS): a level sheet per height the cut can have ──────
   const capStop = uniform(0);
   const flatMaterials = [];
@@ -1244,8 +1318,8 @@ export async function createMapStage(canvas, pack, options = {}) {
     return layer >= 0 && pack.arrays.solid[layer * GRID * GRID + i] >= 100;
   }
   // The map's own faces, for what a layer sets on them (Cypher's Spycam on its wall, his cage and hat on the
-  // floor): the page's nearestFace() and floorUnder(), a scan over the map's triangles (once per ability:
-  // the layer keeps the answer).
+  // floor): the page's nearestFace(), a scan over all of the map's triangles (once per ability: the layer keeps
+  // the answer), and floorUnder(), over those of its 8 m square.
   const facePos = geometry.attributes.position.array, faceIdx = geometry.index.array;
   /** The face of the map nearest a point (within `reach` m): the point on it, its normal turned towards `towards`, and how far. */
   function nearestFace(p, reach, towards) {
@@ -1270,20 +1344,20 @@ export async function createMapStage(canvas, pack, options = {}) {
   /** The highest face of the map straight under (x, y), no higher than `z` and at most `depth` m below it, or null. */
   function floorUnder(x, y, z, depth = 2) {
     let best = null;
-    for (let i = 0; i < faceIdx.length; i += 3) {
+    facesNear(x, x, y, y, i => {
       const a = faceIdx[i] * 3, b = faceIdx[i + 1] * 3, c = faceIdx[i + 2] * 3;
-      if (Math.min(facePos[a], facePos[b], facePos[c]) > x || Math.max(facePos[a], facePos[b], facePos[c]) < x) continue;
-      if (Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) > y || Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) < y) continue;
-      if (Math.min(facePos[a + 2], facePos[b + 2], facePos[c + 2]) > z || Math.max(facePos[a + 2], facePos[b + 2], facePos[c + 2]) < z - depth) continue;
+      if (Math.min(facePos[a], facePos[b], facePos[c]) > x || Math.max(facePos[a], facePos[b], facePos[c]) < x) return;
+      if (Math.min(facePos[a + 1], facePos[b + 1], facePos[c + 1]) > y || Math.max(facePos[a + 1], facePos[b + 1], facePos[c + 1]) < y) return;
+      if (Math.min(facePos[a + 2], facePos[b + 2], facePos[c + 2]) > z || Math.max(facePos[a + 2], facePos[b + 2], facePos[c + 2]) < z - depth) return;
       const ax = facePos[a], ay = facePos[a + 1], az = facePos[a + 2], bx = facePos[b], by = facePos[b + 1], bz = facePos[b + 2];
       const cx = facePos[c], cy = facePos[c + 1], cz = facePos[c + 2];
       const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-      if (Math.abs(det) < 1e-9) continue;
+      if (Math.abs(det) < 1e-9) return;
       const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det, w = 1 - u - v;
-      if (u < 0 || v < 0 || w < 0) continue;
+      if (u < 0 || v < 0 || w < 0) return;
       const h = u * az + v * bz + w * cz;
       if (h <= z && h >= z - depth && (best === null || h > best)) best = h;
-    }
+    });
     return best;
   }
   let surface = null;
@@ -1327,6 +1401,8 @@ export async function createMapStage(canvas, pack, options = {}) {
       for (let f = S8.first[s]; f < S8.first[s + 1]; f++) visit(S8.list[f] * 3);
     }
   }
+  /** A ray against the map's faces, `(from, dir, most)` as faceRay.js has it (Deadlock's nodes, her Annihilation). */
+  const castRay = rayCaster(facePos, faceIdx, facesNear);
   /**
    * The drawn floor round a point, on a grid of `step` m out to `reach` m: at each node the highest face of the map no more than
    * `most` m over the height `walked(i, j)` gives there (undefined where nothing is wanted), else that height. The first call
@@ -1431,12 +1507,14 @@ export async function createMapStage(canvas, pack, options = {}) {
     // The map's faces, for what sits on them (Cypher's Spycam, cage and hat).
     nearestFace, floorUnder,
     // The walked floor under a point (Fade's Prowler's shadow, Nightfall's geysers), and what stands on it (Phoenix's Hot Hands).
-    ground: groundAt, blocked: blockedAt, drawnFloor,
+    ground: groundAt, blocked: blockedAt, drawnFloor, ray: castRay,
     // A storey's surface from above, as the slicer leaves it (the callout grids, §2.40).
     surfaceUnder,
     // Fade's Nightfall stain: its pass made once with its textures, then up to two stains a frame.
     stainPass: makeStain,
     stain: s => { if (stains.length < STAINS) stains.push(s); },
+    // Rings and waves over the map's surfaces (KAY/O): the pass made once with its pattern, then up to eight a frame.
+    marksPass: makeMarks, mark: markOn,
   };
   let frames = 0, fpsAt = performance.now(), fps = 0;
   function frame(warmUp = null) {
@@ -1460,6 +1538,7 @@ export async function createMapStage(canvas, pack, options = {}) {
     for (const layer of layers) layer.update();
     sonarApply();
     stainApply();
+    marksApply();
     waterMesh.visible = hasSea && settings.water && view.tilt > 0.01;
     for (const twin of aoSheets) { twin.visible = twin.userData.of.visible; twin.position.copy(twin.userData.of.position); }
     aoWater.visible = waterMesh.visible;
@@ -1597,7 +1676,7 @@ export async function createMapStage(canvas, pack, options = {}) {
       layers.clear();
       geometry.dispose(); sheet.dispose(); waterMesh.geometry.dispose();
       for (const t of [bakeTex, plainTex, bigTex, smallTex, cutTex, solidTex, shore.t]) t.dispose();
-      for (const m of [...Object.values(mapMaterials), ...flatMaterials, ...stainMaterials, waterMaterial, aoWater.material, sightMaterial]) m.dispose();
+      for (const m of [...Object.values(mapMaterials), ...flatMaterials, ...stainMaterials, ...markMaterials, waterMaterial, aoWater.material, sightMaterial]) m.dispose();
       for (const rt of sonarSights) rt.dispose();
       for (const rt of targets) rt.dispose();
       pipeline.dispose?.();

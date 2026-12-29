@@ -15,9 +15,27 @@ import type { MeddleShape } from './meddleShapes'
 import type { FadeShape } from './fadeShapes'
 import type { OmenShape } from './omenShapes'
 import type { PhoenixShape } from './phoenixShapes'
+import type { KayoShape } from './kayoShapes'
+import type { DeadlockShape } from './deadlockShapes'
+import type { DevourShape } from './devourShapes'
+import type { KilljoyShape } from './killjoyShapes'
+import type { GekkoShape } from './gekkoShapes'
+import type { HushShape } from './hushShapes'
+import type { YoruShape } from './yoruShapes'
+import type { SageShape } from './sageShapes'
+import type { JettShape } from './jettShapes'
+import type { BrimstoneShape } from './brimstoneShapes'
+import type { NeonShape } from './neonShapes'
+import type { TejoShape } from './tejoShapes'
+import type { VetoShape } from './vetoShapes'
+import type { SkyeShape } from './skyeShapes'
+import type { MiksShape } from './miksShapes'
+import type { VyseShape } from './vyseShapes'
+import type { BreachShape } from './breachShapes'
+import type { WaylayShape } from './waylayShapes'
 
 /** A shape the layer draws: one of an agent's abilities. */
-export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape
+export type AbilityShape = RazeShape | SovaShape | CloveShape | CypherShape | ReynaShape | ChamberShape | MeddleShape | FadeShape | OmenShape | PhoenixShape | KayoShape | DeadlockShape | DevourShape | KilljoyShape | GekkoShape | HushShape | YoruShape | SageShape | JettShape | BrimstoneShape | NeonShape | TejoShape | VetoShape | SkyeShape | MiksShape | VyseShape | BreachShape | WaylayShape
 
 /** The pack's models and textures the layer draws with, loaded once. */
 export interface LayerAssets {

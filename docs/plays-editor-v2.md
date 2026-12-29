@@ -2120,7 +2120,8 @@ state. In mapbake, all 145 parts open to their source files byte for byte.
 (`Settings.tsx` keeps main's one `set-state-in-effect` error, in code this
 branch does not touch).
 
-### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, then Phoenix
+### 2.39 The ability layer: the game's abilities on the 3D stage, Raze, Sova, Clove, Cypher, Reyna, Chamber, Clove's Meddle, Fade, Omen, Phoenix, KAY/O, Deadlock, Reyna's Devour, Killjoy, Gekko, Hush, Yoru, Sage, Jett, Brimstone, Neon, Tejo, Veto, Skye, Miks, Vyse, Breach, then
+Waylay
 
 Step A4 of the vault spec `2026-12-09-Plays-3D-Abilities-in-the-App`. In a
 replay seen in 3D, Raze's four abilities are drawn as the 3D test page draws
@@ -2129,7 +2130,7 @@ round them rebuilt from the game's numbers, at the heights the replay file
 gives (reducer 0.9.0). While the layer draws an ability, its 2D symbol on
 the floor is not drawn; the 2D view is unchanged. Sova came second, Clove's
 Ruse third, Cypher fourth, Reyna's Leer fifth, Chamber sixth, Clove's
-Meddle seventh, Fade eighth, Omen ninth and Phoenix tenth (at the end of this section); each next agent follows the same way; players at their heights are
+Meddle seventh, Fade eighth, Omen ninth, Phoenix tenth, KAY/O eleventh, Deadlock twelfth, Reyna's Devour thirteenth, Killjoy fourteenth, Gekko fifteenth, Hush sixteenth, Yoru seventeenth, Sage eighteenth, Jett nineteenth, Brimstone twentieth, Neon twenty-first, Tejo twenty-second, Veto twenty-third, Skye twenty-fourth, Miks twenty-fifth, Vyse twenty-sixth, Breach twenty-seventh and Waylay twenty-eighth (at the end of this section); each next agent follows the same way; players at their heights are
 step A2.
 
 - **Shapes** (`src/lib/stage3d/abilities/razeShapes.ts`, pure, tested): the
@@ -2755,6 +2756,643 @@ cast of the saved matches (1,298 in 33 of 85 files: 285 Blazes, 314 Hot Hands,
 stand-in for the stage and the effects kit: no throw, no position, size or
 colour that is not a number, every pool used. `npm test` 829 pass, `tsc`
 clean, ESLint clean, the production build clean.
+
+**KAY/O, the eleventh** (2026-12-28, branch `feature/kayo-3d`, from main
+7ab6be6). The page's FRAG/ment, FLASH/drive, ZERO/point and NULL/cmd, on
+Corrode, match 2c2bf382, KAY/O on the other team. His look on the page has not
+been reviewed yet (the 3D tracker says "to be reviewed"). His models, textures
+and roles (`ky*`) are in the pack: now 66.9 MB, 168 models, 396 textures, 178
+roles; it has to be added again under Settings → 3D packs. No reducer change:
+everything is worked out from a 0.9.x file.
+
+- **Shapes** (`kayoShapes.ts`, pure, tested), from the bundle's own records.
+  `fragment`: it sticks at its `pop`; from there four charges a second apart,
+  each going off half-way, at the game's own times, those before it closed.
+  `flashdrive`: it goes off at its `pop`, 1.6 s after an overhand throw, 1.0 s
+  underhand; sooner means it hit something, and that hit is worked out from the
+  flight (0.8 s before the flash; his grenades leave a surface as a mirror
+  would, at 0.4 of their speed, so the bounce gives the way out of it).
+  `zeropoint`: the pulse 1.0 s after the knife sticks; gone before that, it was
+  shot, unless the round was over. `nullcmd`: each pulse from where he stood;
+  killed while it runs he goes down, and he was raised when his health is full
+  as that ends.
+- **Who is suppressed** is not in the bundle. It is every enemy alive that a
+  pulse reaches as it passes them: 15 m in 0.36 s from the knife, for 8 s; 42.5
+  m across in 0.7 s from the ultimate, for 4 s after each pulse; until they die.
+  A player held by both wears one icon, the one that ends last.
+- **KAY/O** (`kayo.js`): the page's draws, materials and pools, made by a script
+  (`C:\Claude-tools\map-3d\checks\gen_kayo_app.py`: run it again after a
+  change to the page's KAY/O). The soft light, ring and blind mark are
+  Phoenix's, his own when Phoenix is not in the pack. His body in the ultimate
+  is drawn on the size of the page's player cylinder, as Phoenix's fire is.
+- **Marks on the map's surfaces** (`layerKit.marksPass` and `layerKit.mark`,
+  new in `mapStage.js`): the rings the pulses cut in floors and walls are drawn
+  on the map's own surface, in their own pass after the stains. It is made only
+  for a layer that asks for it, and its shaders are built as the layer loads:
+  the first knife took a 1 s frame before that, 0.14 s since.
+- **A pack without KAY/O's** parts: KAY/O keeps his 2D symbols, the console
+  says so once, and the other agents still draw.
+
+**Checked** on 2026-12-28, Corrode 2c2bf382. The shapes against the page's
+files (`C:\Claude-tools\map-3d\checks\kayo_shapes_vs_page.ts`): all 54 pair up
+(10 FRAG/ments, 14 FLASH/drives, 27 ZERO/points, 3 NULL/cmds), launches,
+landings and flashes to the millisecond, charges and pulses within 8 ms, places
+within 0.015 m, the same players suppressed, starting and ending within 27 ms.
+The bundle leaves out ten glancing blinds of 26 to 156 ms. In the dev server,
+the app's own stage, ability layer and packs (imported by the app's own code
+into a throwaway browser profile, signed out) beside the page at the same match
+time, eye and direction, 38 moments: the same models, colours, sizes and places
+(`VAL-Master-Plays/screenshots/2026-12-28-kayo-*-app-vs-page.jpg`; other
+agents' smokes hide him in some of the page's pictures; the random spreads of
+lightning and shards differ); no error. Every life of that match played through
+in both teams' looks: no error, 8 to 12 ms a frame (median). The shapes of
+every saved match (522 in 15 of 85 files: 80 FRAG/ments, 164 FLASH/drives, 251
+ZERO/points, 27 NULL/cmds): no throw, no number missing. `npm test` 852 pass,
+`tsc` clean, ESLint clean, the production build clean. Not seen beside the
+page: a knife shot before its pulse (the match has none).
+
+**Deadlock, the twelfth** (2026-12-28, branch `feature/deadlock-3d`, on top of
+KAY/O's `feature/kayo-3d`: merge that one first). The page's GravNet, Sonic
+Sensor, Barrier Mesh and Annihilation, on Corrode, match 2c2bf382, Deadlock on
+the other team. Her look on the page has not been reviewed yet (the 3D tracker
+says "to be reviewed"). Her models, textures and roles (`dl*`) are in the pack:
+66.9 MB, 168 models, 396 textures, 199 roles; it has to be added again under
+Settings → 3D packs. No reducer change.
+
+- **Shapes** (`deadlockShapes.ts`, pure, tested), from the bundle's own records.
+  `gravnet`: the throw, the patch, and each player netted until they pull it
+  off. `sensor`: placed, armed, then how it ends: triggered, shot, switched off
+  by her death, picked up, or still there when the round is won. `fissure`: its
+  eruption 0.5 s after it hears someone, and the enemies standing in its 9 x 9
+  m then, who are concussed (the bundle does not say who). `barriermesh`: the
+  throw, the root and its nodes, each with its own end. `annihilation`: the
+  shot, missed after 1.5 s, or who it caught (the enemy in the ball), their
+  way back, the end.
+- **What the map decides** (`deadlockMap.js`, `faceRay.js`, pure, tested): the
+  bundle has no place for a barrier's nodes, the ultimate's bounce or the net's
+  floor. They are worked out once per ability from the map itself: a node is a
+  25 cm ball flying level to a wall, a ramp or 10 m; the shot runs 40 m with one
+  bounce; the net covers the floor reached from its middle to 6.1 m.
+  `layerKit.ray`, new in `mapStage.js`, is the ray against the map's faces; it
+  looks only at the squares it crosses.
+- **Deadlock** (`deadlock.js`): the page's draws, materials and pools, made by a
+  script (`C:\Claude-tools\map-3d\checks\gen_deadlock_app.py`: run it again
+  after a change to the page's Deadlock). The soft lights, ring and ribbon are
+  Phoenix's and KAY/O's, her own when they are not in the pack. The net is blue
+  for both teams, as in the game; the rest has the team's colour.
+- **Not the same as the page**: the caught player's figure still stands inside
+  the cocoon, where the page hides it (the figures are the stage's own).
+- **A pack without Deadlock's** parts: she keeps her 2D symbols, the console
+  says so once, and the other agents still draw.
+
+**Checked** on 2026-12-28, Corrode 2c2bf382. The shapes against the page's
+files (`C:\Claude-tools\map-3d\checks\deadlock_shapes_vs_page.ts`): all 73
+pair up (26 sensors, 12 eruptions, 17 nets, 16 barriers, 2 ultimates), times
+within 2 ms (arming within 58 ms), places within 8 mm, the same 12 players
+concussed. Worked out from the map: the 52 nodes stand 5 mm off (median, worst
+37 cm); one hangs 1.8 m over the floor in the game, on something the map's model
+does not have, and stands on the floor here. The net's floor differs by 4 % of
+its area (median; 27 % at one low wall the game's net crosses). The ultimate's
+turn is up to 1.3 m off, its aim being in whole degrees in the bundle. In the
+dev server, the app's own stage, ability layer and packs beside the page at the
+same match time, eye and direction, 39 moments: the same models, colours, sizes
+and places (`VAL-Master-Plays/screenshots/2026-12-28-deadlock-*-app-vs-page.jpg`;
+the loose cables, sparks and rocks are spread differently); no error. Every life
+of that match played through: no error, 8 ms a frame (median), the longest frame
+0.15 s, the first time a piece is drawn. Seven moments in the ally look: no
+error. The shapes of every saved match (396 in 8 of 85 files: 62 nets, 181 sensors, 42 eruptions, 92 barriers, 19 ultimates): no throw, no number missing.
+`npm test` 862 pass, `tsc` clean, ESLint clean, the production build clean.
+
+**Reyna's Devour, the thirteenth** (2026-12-28, branch
+`feature/reyna-devour-3d`, on top of Deadlock's `feature/deadlock-3d`). The
+page's soul orb and its drain, on Corrode, match 2c2bf382, a Reyna on each team.
+Its look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). Its own module beside her Leer, so an older pack still draws Leer;
+the pack is now 68.1 MB, 174 models, 399 textures, 205 roles, to be added again.
+No reducer change.
+
+- **Shapes** (`devourShapes.ts`, pure, tested): each orb from its record; her Q
+  cast while it is up starts the drain (of two orbs up, the one she looks at).
+  Never used, it ran out at 3 s, or her Dismiss took it. Her ultimate's own
+  drain (`HealPool_AutoActivate`) has no orb and starts by itself.
+- **The draw** (`devour.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_devour_app.py`): violet for her team, red
+  for the other, as the game's `_FOE` systems.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\devour_shapes_vs_page.ts` there): all 28 orbs pair up, births, uses and
+ends equal, places within 1 cm, her way within 0.8 m (the bundle samples it
+less often). The app's stage beside the page at 19 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-devour-app-vs-page.jpg`; the streaks
+turn differently). All 28 played through: no error, 15 ms a frame (median). The
+saved matches (1,215 in 60 of 85 files): no throw, no number missing. `npm test` 868 pass,
+`tsc`, ESLint and the production build clean.
+
+**Killjoy, the fourteenth** (2026-12-28, branch `feature/killjoy-3d`, on top of
+`feature/reyna-devour-3d`). The page's Nanoswarm, Turret, Alarmbot and Lockdown,
+on Summit, match 301cef9d, Killjoy on the viewer's team. Their look on the page
+has not been reviewed yet (the 3D tracker says "to be reviewed"). The pack is
+now 76.8 MB, 181 models, 436 textures, 231 roles, to be added again. No reducer
+change.
+
+- **Movements in the pack**: her devices move by their bones. A model can carry a
+  `rig` (`abilityPackFormat.ts`: each bone's way through each movement, 0.2 MB
+  for all four) beside its `parts`, where an app from before it does not look, so
+  the new pack still opens there. `killjoy.js` poses the mesh each frame.
+- **Shapes** (`killjoyShapes.ts`, pure, tested). A Nanoswarm's zone is paired to
+  its grenade by place. What switches her devices off: more than 40 m away for
+  2 s (2 s to wake once she is back), KAY/O's suppression, her death. How each
+  ended: last hit as it closed (destroyed), with the round, or called back; an
+  Alarmbot that closes with an enemy within 8 m burst. A Lockdown without its
+  wave was destroyed; its wave holds the enemies within 32.5 m for 8 s.
+- **Not in the bundle, so not in the app**: the Turret's alarms, aim and shots
+  (it only sweeps), and the Alarmbot's real run (a straight line to its target).
+  The 3D page has them from the raw replay.
+- **The draw** (`killjoy.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_killjoy_app.py`): blue, violet and teal for
+  her team, red for the other.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\killjoy_shapes_vs_page.ts` there): all 92 devices pair up, starts and
+ends equal, places within 1 cm, switched off and on within 0.1 s. Four end
+differently: an Alarmbot that burst on something other than an enemy player and
+one destroyed without a hit read as called back, a Turret called back as the
+round ended reads as the round's, one grenade was switched off after it was set
+off. The app's stage beside the page at 25 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-killjoy-*-app-vs-page.jpg`). All 92
+played through: no error, 18 ms a frame (median). The 85 saved match files
+(1,650 devices): no throw, no number missing. `npm test` 879 pass, `tsc`, ESLint
+on the changed files and the production build clean.
+
+**Gekko, the fifteenth** (2026-12-28, branch `feature/gekko-3d`, on top of
+`feature/killjoy-3d`). The page's Mosh Pit, Dizzy, Wingman, Thrash and the
+globules they leave, on Summit, match 301cef9d, Gekko on the viewer's team. Their
+look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 86.3 MB, 188 models, 499 textures, 296 roles, to be
+added again. No reducer change.
+
+- **Shapes** (`gekkoShapes.ts`, pure, tested). Dizzy with each of her blasts and
+  her falling body, Mosh Pit with its patch, each globule by the creature it
+  holds. How Wingman ended: planted or defused (his globule's own class), killed
+  (last hit), out of time, else blown up.
+- **Worked out, not in the bundle** (`gekkoMap.js`, pure, tested): the way
+  Wingman and Thrash went (the shortest way over the walked floor from where they
+  start to where they end, at one speed; the real one is not known), and the
+  spots the goo covers (the floor within 5.7 m that connects to where Mosh
+  lands). Who was blinded, concussed or held is read from who stood there: the
+  enemy a blast ends on, those in the 15 m cone towards the nearest enemy, those
+  within Thrash's 5 m with no wall between.
+- **The draw** (`gekko.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_gekko_app.py`): each creature in its own
+  colours, blue marks for his team, red for the other.
+- **The stage's `floorUnder`** looks at the triangles of one 8 m square instead of
+  the whole map: 0.6 ms instead of 71, the same answer at 260 of 260 places. It
+  had made every Dizzy stutter for 0.4 s; the other agents gain from it too.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\gekko_shapes_vs_page.ts` there): all 86 pair up, starts and ends equal,
+timings within 14 ms but for one blast (55 ms); Wingman ends within 0.6 m. Who
+his cone caught differs in two of three blasts by one player (before walls are
+looked at). The app's stage beside the page at 55 moments: the same look, but for
+where Wingman and Thrash are on their way
+(`VAL-Master-Plays/screenshots/2026-12-28-gekko-*-app-vs-page.jpg`), 15 of them
+in the other team's look too. All 86 played through: no error, 7.7 ms a frame
+(median). No route on Summit goes through a wall. The 85 saved match files (1,176
+shapes in 18 matches): no throw, no number missing. `npm test` 889 pass, `tsc`,
+ESLint on the changed files and the production build clean.
+
+**Hush, the sixteenth** (2026-12-28, branch `feature/hush-3d`, on top of
+`feature/gekko-3d`). The page's Flow, Displacement, Flashbulb and Suspension, on
+Summit, match 301cef9d, Hush on the other team. Their look on the page has not
+been reviewed yet (the 3D tracker says "to be reviewed"). The pack is now 90.8
+MB, 195 models, 518 textures, 320 roles, to be added again. No reducer change.
+
+- **Shapes** (`hushShapes.ts`, pure, tested). Flow with where she lands, both
+  thrown pieces with the corner where she turns them, Suspension with who hangs in
+  the air and until when. Who a flash blinded comes from the bundle; glances under
+  0.1 s are left out.
+- **Worked out, not in the bundle.** The corner: where the thrown arc meets the
+  straight leg. Who a Displacement drags in: everyone alive within 6.3 m of its
+  middle with no wall between. Who it concusses: two dragged in at once that run
+  into each other. Someone concussed by a wall on the way in is not known.
+- **Not there at all:** guns on the floor that her ultimate lifts. An ultimate
+  that caught guns only is drawn as a miss.
+- **The draw** (`hush.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_hush_app.py`): magenta and violet for his
+  team, red for the other.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\hush_shapes_vs_page.ts` there): all 36 pair up, places within 7 mm,
+corners within 7 cm, timings within 3 ms (her Flow: her way within 0.5 m, her
+landing within 23 ms). Three differences in who: round 21 has
+one player dragged in that the replay does not (before walls are looked at), round
+22 misses one concuss of half a second, round 12 misses one of two bounces. The
+app's stage beside the page at 30 moments in red: the same look but for one
+unusable camera and two brief beads in her hand
+(`VAL-Master-Plays/screenshots/2026-12-28-hush-*-app-vs-page.jpg`); 8 of them in
+his team's look too. All 36 played through: no error, 8.3 ms a frame (median). The
+85 saved match files (228 shapes in 7 matches): no throw, no number missing. `npm
+test` 897 pass, `tsc` and ESLint on the changed files clean.
+
+**Yoru, the seventeenth** (2026-12-28, branch `feature/yoru-3d`, on top of
+`feature/hush-3d`). The page's Fakeout, Blindside, Gatecrash and Dimensional
+Drift, on Summit, match 301cef9d, Yoru on the other team. Their look on the page
+has not been reviewed yet (the 3D tracker says "to be reviewed"). The pack is now
+96.6 MB, 209 models, 533 textures, 335 roles, to be added again. No reducer
+change.
+
+- **Shapes** (`yoruShapes.ts`, pure, tested). Fakeout with its own run, the shot
+  that cracks it, the flash 0.6 s later and who it blinds; Blindside with its
+  bounce and flash; Gatecrash with how it ended (jumped to, faked, run out, lost
+  with him); Dimensional Drift from his cast to where he comes out.
+- **Worked out, not in the bundle.** The jump: his own track is somewhere else from
+  one sample to the next, beside the tether; its moment is 0.47 s before the tether
+  goes. The drift has no effect of its own (`effect` is -1 minus the cast's index,
+  as Omen's): its start and end come from what he holds.
+- **A choice, not the game's.** The decoy is a man of black liquid for both teams.
+  In the game enemies see a plain Yoru; here that would hide which one is real.
+- **His run** is 15 frames for 26,314 vertices. The pack keeps them as whole
+  numbers in one `pose.frames` part (3.8 MB, not 9.5): `yoRun` in `yoru.js` reads
+  its bytes, they are not the f32 a pose usually is.
+- **The draw** (`yoru.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_yoru_app.py`): blue for his team, red for
+  the other. The page tints his cylinder while he jumps or drifts; the app's
+  players are the stage's own, so that is left out.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\yoru_shapes_vs_page.ts` there): all 49 pair up (15, 9, 22, 3), the three
+jumps to the millisecond, places within 0.3 m on the way (median 5 mm; where he
+jumps from up to 0.7 m, the replay has ten places a second), the end of a drift
+within 57 ms. Glances under 0.2 s are on the page only (5). A blinded player who
+dies stops being drawn as blinded here; the page goes on. The app's stage beside
+the page at 35 moments in red, 8 of them in his team's look: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-yoru-*-app-vs-page.jpg`). All 49 played
+through: no error, 11.4 ms a frame (median). The 85 saved match files (419 shapes
+in 10 matches): no throw, no number missing. `npm test` 904 pass, `tsc` and ESLint
+on the changed files clean.
+
+**Sage, the eighteenth** (2026-12-28, branch `feature/sage-3d`, on top of
+`feature/yoru-3d`). The page's Barrier Orb, Slow Orb, Healing Orb and
+Resurrection, on Summit, match 301cef9d, Sage on the other team. Their look on
+the page has not been reviewed yet (the 3D tracker says "to be reviewed"). The
+pack is now 101.9 MB, 219 models, 559 textures, 361 roles, to be added again. No
+reducer change.
+
+- **Shapes** (`sageShapes.ts`, pure, tested). Each wall as its four blocks, each
+  with its own end; the Slow Orb with its bounces; who was healed and who came
+  back.
+- **Worked out, not in the bundle.** A block broke a second before its actor went,
+  unless the round took it. The ice's squares are a flood over the walked floor
+  (`sageMap.js`: 2 m squares, 15 at most, up a step of 1.1 m, down 2.1). The heal
+  has no effect: the life that rises by three every 0.15 s says who and when (the
+  bundle has some E casts up to 0.7 s late). `effect` is -1 minus the cast's index
+  for a heal and a revival, as Omen's.
+- **Not there.** How much each shot took off a block is not in the bundle: a block
+  shot at stays whole until it bursts. The wear of its last five seconds is drawn,
+  it is the same for every wall.
+- **The draw** (`sage.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_sage_app.py`): teal for her team, red in the
+  ice for the other. The page hides who comes back while the crystal grows; the
+  app's players are the stage's own, so that is left out.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\sage_shapes_vs_page.ts` there): all 43 pair up (17, 15, 10, 1), 47 blocks
+break within 2 ms, 217 of the 225 squares of ice are the game's (the others are
+equally far ones it did not take), heals start within 1 ms. When the Healing Orb
+came up in her hand is up to 0.5 s off. The app's stage beside the page at 24
+moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-sage-*-app-vs-page.jpg`). All 43 played
+through: no error, 8.3 ms a frame (median). The 85 saved match files (992 shapes
+in 31 matches): no throw, no number missing. `npm test` 911 pass, `tsc` and
+ESLint on the changed files clean.
+
+**Jett, the nineteenth** (2026-12-28, branch `feature/jett-3d`, on top of
+`feature/sage-3d`). The page's Cloudburst, on Summit, match 301cef9d,
+Jett on your team; her other three have nothing to place on the map.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 102.0 MB, 222 models, 563 textures, 368
+roles, to be added again. No reducer change.
+
+- **Shapes** (`jettShapes.ts`, pure, tested). The ball from its own samples (every
+  8 to 16 ms, so where she bent it is in them) until it stops; the smoke where the
+  zone is, for its three seconds.
+- **The draw** (`jett.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_jett_app.py`). From Jett on the generators share
+  `gen_lib.py`, which works out what each agent uses of the page's helpers, and the
+  comparison with the page's files is `shapes_vs_page.ts` there.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\jett_shapes_vs_page.ts` there): all 6 pair up, times and places the same.
+The app's stage beside the page at 16 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-jett-1-app-vs-page.jpg`). All 6 played
+through: no error, 8.4 ms a frame (median). The 85 saved match files (583 shapes in
+57 matches): no throw, no number missing. `npm test` 914 pass, `tsc` and ESLint on
+the changed files clean.
+
+**Brimstone, the twentieth** (2026-12-28, branch `feature/brimstone-3d`, on top of
+`feature/jett-3d`). The page's Stim Beacon, Incendiary, Sky Smoke and
+Orbital Strike, on Summit, match dfe2c8b4, Brimstone on your team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 107.0 MB, 226 models, 589 textures, 395
+roles, to be added again. No reducer change.
+
+- **Shapes** (`brimstoneShapes.ts`, pure, tested). Flights from their own samples,
+  spots and times from the bundle. Who the beacon stims is not in the bundle: it is
+  who of his team has a foot in the circle (6 m and the body's 42 cm), and four
+  seconds more after they leave. The strike's beam lights 2.0 s after the cast and
+  shuts 3.3 s later, always.
+- **The fire's floor** (`brimstoneMap.js`). The bundle does not have the cells the
+  fire covers: they are worked out on the walked floor from where the shell stops
+  (`deadlockMap.js`'s `netFloor`, 4.15 m, no step over 35 cm).
+- **The draw** (`brimstone.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_brimstone_app.py`). The strike's column is cut at
+  22 m and fades to its top, and thins out seen from above, so the round stays readable.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\brimstone_shapes_vs_page.ts` there): all 46 pair up, times the same, flights
+within 3 cm, the five stims within 7 ms, the five fires on the same floor to 97 to
+100 %. The app's stage beside the page at 31 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-brimstone-1-app-vs-page.jpg`, `-2-`). All 46
+played through: no error, 8.5 ms a frame (median). The 85 saved match files (1,772
+shapes in 26 matches): no throw, no number missing. `npm test` 919 pass, `tsc` and
+ESLint on the changed files clean.
+
+**Neon, the twenty-first** (2026-12-28, branch `feature/neon-3d`, on top of
+`feature/brimstone-3d`). The page's Fast Lane, Relay Bolt, High Gear and
+Overdrive, on Summit, match dfe2c8b4, Neon on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 111.1 MB, 226 models, 604 textures, 412
+roles, to be added again. No reducer change.
+
+- **Shapes** (`neonShapes.ts`, pure, tested). The lane's start, yaw, length and times,
+  the bolt's flight and its two circles come from the bundle. Worked out: who a wall
+  blinds (85 cm to each side of it), who a blast concusses (5 m and their own body),
+  the runs (what she holds, or a speed only High Gear gives) and the slides (her E
+  charge going).
+- **Overdrive's beam is inferred.** The bundle does not say when she fires: the beam is
+  drawn where an enemy's health drops with her aim on them. A beam that hits nobody is
+  not drawn.
+- **The lane's floor** (`neonMap.js`). Its points, 1.25 m apart, are put on the walked
+  floor and end where the floor does; the beam's end is found on the map.
+- **The draw** (`neon.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_neon_app.py`). The walls are solid, as in the game.
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\neon_shapes_vs_page.ts` there): the five lanes, four bolts and the Overdrive
+pair up, times the same, the lane's points within 10 cm, all seven blinds (they start up
+to 0.23 s off), all three concussions, all seven beam hits; both beams within 50 ms. Of
+115 runs 112 pair up (two of the others are before the round's start), every one of
+their slides to the millisecond, their starts 58 ms off on average and 0.5 s at most.
+The app's stage beside the page at 24 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-neon-1-app-vs-page.jpg`, `-2-`). All 123
+played through: no error, 8.5 ms a frame (median). The 85 saved match files (2,905
+shapes in 22 matches): no throw, no number missing. `npm test` 925 pass, `tsc` and
+ESLint on the changed files clean.
+
+**Tejo, the twenty-second** (2026-12-28, branch `feature/tejo-3d`, on top of
+`feature/neon-3d`). The page's Stealth Drone, Special Delivery, Guided Salvo and
+Armageddon, on Fracture, match 0f3f6aa8, Tejo on the player's own team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 114.4 MB, 235 models, 625 textures, 433
+roles, to be added again. No reducer change.
+
+- **Shapes** (`tejoShapes.ts`, pure, tested). The drone's and the rockets' ways come from
+  the bundle's `pawns` (ten a second, rounded through), the grenade's from its flight, the
+  strip's start and direction from its manager. The blasts of a rocket and of the strip's
+  steps come at fixed times after the landing and the cast.
+- **Who the pulse suppresses is worked out**: every enemy its front passes within 16 m,
+  unless a wall is in between (`tejoMap.js`, `inSight`, asked of the map). The replay's own
+  17 pulses say so: all nine players hit had a clear line, all seven in reach and not hit
+  had none.
+- **Who the grenade concusses is worked out too**: everyone within 5.25 m, his own team
+  included. Walls are not asked: the match has no case that tells.
+- **The strip's floor** (`tejoMap.js`, `stepHeights`). The bundle has the height of some of
+  its 16 steps; the rest are the map's.
+- **The draw** (`tejo.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_tejo_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\tejo_shapes_vs_page.ts` there): all 86 casts pair up (21 drones, 21 grenades, 42
+rockets, 2 strikes); launches, landings and the grenade's blasts to the millisecond, the
+rockets' and the strip's blasts within 11 ms; the drone's way within 0.37 m, a rocket's
+within 0.78 m (0.11 m on average), the strip's steps within 0.12 m; all nine suppressions
+and all six concussions the same. The app's stage beside the page at 24 moments: the same
+look (`VAL-Master-Plays/screenshots/2026-12-28-tejo-1-app-vs-page.jpg`, `-2-`). All 86
+played through: no error, 9.7 ms a frame (median). The 85 saved match files (304 shapes in
+9 matches): no throw, no number missing. `npm test` 932 pass, `tsc` and ESLint on the
+changed files clean.
+
+**Veto, the twenty-third** (2026-12-28, branch `feature/veto-3d`, on top of
+`feature/tejo-3d`). The page's Crosscut, Chokehold, Interceptor and Evolution, on
+Fracture, match 0f3f6aa8, Veto on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 118.8 MB, 260 models, 647 textures, 456
+roles, to be added again. No reducer change.
+
+- **Shapes** (`vetoShapes.ts`, pure, tested). The bundle has every cone, trap, hold and pod;
+  it does not say when he jumped, when an Interceptor was set to work or what it shot, whom
+  a Chokehold caught, or when his devices were off. All of that is worked out:
+  - *a jump*: his own track arriving on the cone; he pressed 0.82 s before;
+  - *an Interceptor's run*: nine seconds back from its end. A charge back after 30 s is a
+    recall, after 45 s a run; when the next round started first, only its life tells;
+  - *what it shot*: what stopped near it before its time with nobody's bullet in it. Five of
+    the seven shots of the match; the other two left no trace in the bundle;
+  - *Evolution's healing*: his vitals.
+- **What the walls decide** (`vetoMap.js`). Whom the hold's wave caught, and whether Tejo's
+  pulse reached him: who has a wall in between is not (`inSight`, asked of the map).
+- **Not in the bundle, so not drawn**: the debuffs Evolution kept off him, and a trap's
+  half second of spikes when it was shot in the middle of it.
+- **The draw** (`veto.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_veto_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\veto_shapes_vs_page.ts` there): all 56 casts pair up (12 cones, 24 traps, 17 pods,
+3 Evolutions), how each ended the same; throws, landings and holds to the millisecond, the
+jumps within 51 ms, the five holds (Yoru's decoy too) within 38 ms, the times off within
+30 ms, the pods' runs within 4 ms. The app's stage beside the page at 36 moments: the same
+look but for the shot and the debuff the bundle lacks
+(`VAL-Master-Plays/screenshots/2026-12-28-veto-1-app-vs-page.jpg`, `-2-`, `-3-`). All 56
+played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 940 pass, `tsc` and ESLint on the changed files clean.
+
+**Skye, the twenty-fourth** (2026-12-28, branch `feature/skye-3d`, on top of
+`feature/veto-3d`). The page's Regrowth, Trailblazer, Guiding Light and Seekers, on
+Lotus, match 00931947, Skye on your team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 124.0 MB, 277 models, 662 textures, 476
+roles, to be added again. No reducer change.
+
+- **Shapes** (`skyeShapes.ts`, pure, tested). The bundle has every zone, wolf, hawk and
+  seeker with its way. What it does not say is worked out:
+  - *a zone she never pressed* is gone within 0.6 s: not drawn;
+  - *who a zone heals*: teammates within its 18 m whose health rises while it stands;
+  - *the wolf's leap*: where it goes faster than a wolf can run (7.45 m/s);
+  - *who its burst dazes*: enemies within 3.5 m; the walls decide the rest (`inSight` of
+    `tejoMap.js`, asked of the map);
+  - *when a seeker sees its target*: it hesitates for a moment, then goes from 6.5 to
+    7.5 m/s. How one ended: shot, its target died, or an enemy within 2 m (caught).
+- **Not in the bundle, so not drawn**: the shots a wolf took before the last one.
+- **By eye**: the hawk's wing beat and how it leans, the pulse of the seekers' petals. The
+  game's own clips for those are packed in a way we cannot read.
+- **The draw** (`skye.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_skye_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\skye_shapes_vs_page.ts` there): all 78 casts pair up (5 zones, 19 wolves, 45
+hawks, 9 seekers), how each wolf and seeker ended the same; ends to the millisecond but for
+the zones (within 73 ms), leaps within 30 ms, the same two dazes and four healings, 51 of
+the 54 blinds (the other three lasted under 0.2 s and are not in the bundle), 7 of the 8
+times a seeker saw its target within 0.24 s (the eighth saw it as it came out). The app's
+stage beside the page at 24 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-skye-1-app-vs-page.jpg`, `-2-`). All 78 played
+through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no number
+missing. `npm test` 948 pass, `tsc` and ESLint on the changed files clean.
+
+**Miks, the twenty-fifth** (2026-12-28, branch `feature/miks-3d`, on top of
+`feature/skye-3d`). The page's M-pulse, Harmonize, Waveform and Bassquake, on
+Lotus, match 00931947, Miks on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 126.1 MB, 287 models, 683 textures, 501
+roles, to be added again. No reducer change.
+
+- **Shapes** (`miksShapes.ts`, pure, tested). The bundle has every speaker, smoke and
+  Bassquake; of Harmonize it only has the cast. What it does not say is worked out:
+  - *who a speaker heals*: teammates below full health within 5.5 m, while they are there;
+    *who it dazes*: enemies within 5.25 m at a beat with no wall in between;
+  - *who Harmonize was for*: the teammate closest to his aim, within 15 degrees, that no
+    wall hides (`pickOption`, with `inSight` of `tejoMap.js`); with nobody there, himself;
+  - *how long it lasts*: eight seconds, again from every kill by either of the two, until
+    one of them dies or the round ends;
+  - *who Bassquake deafens*: everyone in the 60 degree, 40 m wedge at the clap, his own
+    team too, but not a Reyna in Dismiss.
+- **By eye**: how the smoke's bands and rims come together, the stim's flame (the game's
+  is a flipbook), the spikes and ripples on the ground.
+- **Ours, for the board**: the outline of the healing ground between beats is stronger than
+  the game's; a ring at a stimmed player's feet shows how long is left; a short wave runs
+  from Miks to who he stims.
+- **The draw** (`miks.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_miks_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\miks_shapes_vs_page.ts` there): all 95 casts pair up (20 speakers, 19
+Harmonizes, 54 smokes, 2 Bassquakes), smokes and speakers to the millisecond, beats within
+9 ms; every Harmonize for the same player, the same five kills that renew it, ends within
+9 ms; the same five deafened. Healing: 19 of 21 stretches (starts within 0.13 s, ends within
+0.21 s); one player the bundle has at full health and one stretch of 0.35 s at the edge
+are missed. Nobody was dazed by a speaker in this match, so that part is only unit tested.
+The app's stage beside the page at 24 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-miks-1-app-vs-page.jpg`, `-2-`). All 95 played
+through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no number
+missing. `npm test` 957 pass, `tsc` and ESLint on the changed files clean.
+
+**Vyse, the twenty-sixth** (2026-12-28, branch `feature/vyse-3d`, on top of
+`feature/miks-3d`). The page's Razorvine, Shear, Arc Rose and Steel Garden,
+on Abyss, match f3818694, Vyse on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 133.7 MB, 299 models, 701 textures, 522
+roles, to be added again. No reducer change.
+
+- **Shapes** (`vyseShapes.ts`, pure, tested). The bundle has every trap, line, wall, rose
+  and Steel Garden. What it does not say is worked out:
+  - *who the vines hurt*: a player in reach who loses exactly ten points at once;
+  - *when Arc Rose was used*: her charge goes while the rose is still there; who it
+    blinded is in the bundle's blinds;
+  - *who Steel Garden jams*: every enemy within 28 m of where she stood 0.4 s after the
+    cast, as it goes off 4.4 s after it;
+  - *taken back or shot*: from when the charge came back.
+- **The map** (`vyseMap.js`, tested): the floor the vines cover (`netFloor`, in the game's
+  squares of 1.6 m, `fireCells` of `brimstoneMap.js`), where Shear's line ends
+  (`shearLine`: straight away from the wall she hit, 12 m at most), where a rose's bolt
+  went into a wall (`roseEntry`).
+- **By eye**: where each vine stands, the flames, the steel's shine.
+- **Ours, for the board**: traps and roses stay faintly visible while they are hidden, with
+  a pulse when an enemy is near enough to see them; a ring at a jammed player's feet shows
+  how long is left.
+- **The draw** (`vyse.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_vyse_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\vyse_shapes_vs_page.ts` there): all 80 casts of rounds 1 to 22 pair up (28 traps,
+23 Shears, 25 roses, 4 Steel Gardens); traps, walls and uses within 4 ms, the same end
+for each, Shear's lines within 5 cm, the same four jammed, 13 bolts through a wall within
+16 cm. The vines' floor: 97 of every 100 m² the page has, 3 % more in all. A rose far away
+opens up to 0.19 s early. Left out: four blinds of under 0.06 s, which the bundle does not
+have. One hit by the vines is in the bundle and not on the page.
+The app's stage beside the page at 30 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-vyse-1-app-vs-page.jpg`, `-2-`, `-3-`). All 81
+played through: no error, 7.8 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 966 pass, `tsc` and ESLint on the changed files clean.
+
+**Breach, the twenty-seventh** (2026-12-28, branch `feature/breach-3d`, on top of
+`feature/vyse-3d`). The page's Aftershock, Flashpoint, Fault Line and Rolling Thunder,
+on Sunset, match 80d407de, Breach on your team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 136.2 MB, 305 models, 713 textures, 540
+roles, to be added again. No reducer change.
+
+- **Shapes** (`breachShapes.ts`, pure, tested). The bundle has every throw, strip and
+  wave. What it does not say is worked out:
+  - *who is dazed or thrown up*: everyone alive but him, his own team too, who stands in
+    the strip as it goes off (Fault Line 1.1 s after the cast, Rolling Thunder's slab by
+    slab), at most about 4 m above or below it;
+  - *who Flashpoint blinded*: the bundle's blinds that start with the flash;
+  - *how long he had it in his hands*: by the clock.
+- **Not in the bundle**: how long he charged Fault Line, so how far it runs. The app always
+  draws its full 48 m. In this match one of the eleven was shorter (21 m).
+- **The map** (`breachMap.js`, tested): where a throw goes into a wall and where it comes
+  out, the first face with open walked floor behind it (`farSide`).
+- **By eye**: where each jet, rock and bolt stands; how many jets a slab has.
+- **Ours, for the board**: the outline of Aftershock's cylinder on the floor, the edge of an
+  ally's Fault Line, a ring round Flashpoint's exit.
+- **The draw** (`breach.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_breach_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\breach_shapes_vs_page.ts` there): all 29 casts pair up (7 Aftershocks, 10
+Flashpoints, 11 Fault Lines, 1 Rolling Thunder); times within 7 ms, every wall's two sides
+within 2 cm, the same 7 blinded, the same one thrown up, the same 14 dazed and one more: a
+Waylay in the middle of her dash through the strip, whom the game left alone. The last
+round's Aftershock ends 1.4 s early, with the match.
+The app's stage beside the page at 36 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-breach-1-app-vs-page.jpg`, `-2-`, `-3-`). All 29
+played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 972 pass, `tsc` and ESLint on the changed files clean.
+
+**Waylay, the twenty-eighth** (2026-12-28, branch `feature/waylay-3d`, on top of
+`feature/breach-3d`). The page's Saturate, Lightspeed, Refract and Convergent Paths,
+on Sunset, match 80d407de, Waylay on the other team.
+The look on the page has not been reviewed yet (the 3D tracker says "to be
+reviewed"). The pack is now 139.7 MB, 312 models, 732 textures, 559
+roles, to be added again. No reducer change.
+
+- **Shapes** (`waylayShapes.ts`, pure, tested). The bundle has every ball, marker and
+  strip. What it does not say is worked out:
+  - *Lightspeed* has no record of its own: her Q cast and her track give it. A second dash
+    is drawn when she moves more than 3 m in the 0.4 s after it would start;
+  - *who is slowed*: everyone alive but her, her own team too, within 6 m as Saturate
+    bursts, or in a band of Convergent Paths as it opens;
+  - *where Saturate stops in the air*: a second after the throw, if it has not landed;
+  - *how long she had it in her hands*: by the clock.
+- **The map**: only the floor under the burst and the strip (`stage.ground`), so she has no
+  map file of her own.
+- **By eye**: how many shards, claws and sparks; the ribbons are kept a little longer than
+  the game's, so her way reads.
+- **Ours, for the board**: the rim of Saturate's circle, the edge of the strip, the ring
+  that runs down on Refract's marker and round a slowed player.
+- **Not done**: her own figure stays up inside the ball of light while she flies back (the
+  3D page hides it).
+- **The draw** (`waylay.js`, made by
+  `C:\Claude-tools\map-3d\checks\gen_waylay_app.py`).
+
+**Checked** on 2026-12-28. Against the page's files
+(`checks\waylay_shapes_vs_page.ts` there): all 24 casts pair up (5 Saturates, 8
+Lightspeeds, 8 Refracts, 3 Convergent Paths); times within 8 ms, places within 1 cm, the
+same 4 slowed by Saturate and the same 4 by Convergent Paths. Her way through a dash is
+from ten rows a second: 8 cm off on average, 0.7 m at most.
+The app's stage beside the page at 39 moments: the same look
+(`VAL-Master-Plays/screenshots/2026-12-28-waylay-1-app-vs-page.jpg` to `-4-`). All 24
+played through: no error, 7.6 ms a frame (median). The 85 saved match files: no throw, no
+number missing. `npm test` 978 pass, `tsc` and ESLint on the changed files clean.
 
 ### 2.40 Callout grids
 

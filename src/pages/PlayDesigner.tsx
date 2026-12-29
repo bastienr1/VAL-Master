@@ -37,6 +37,24 @@ import { meddleShapes } from '../lib/stage3d/abilities/meddleShapes'
 import { fadeShapes } from '../lib/stage3d/abilities/fadeShapes'
 import { omenShapes } from '../lib/stage3d/abilities/omenShapes'
 import { phoenixShapes } from '../lib/stage3d/abilities/phoenixShapes'
+import { kayoShapes } from '../lib/stage3d/abilities/kayoShapes'
+import { deadlockShapes } from '../lib/stage3d/abilities/deadlockShapes'
+import { devourShapes } from '../lib/stage3d/abilities/devourShapes'
+import { killjoyShapes } from '../lib/stage3d/abilities/killjoyShapes'
+import { gekkoShapes } from '../lib/stage3d/abilities/gekkoShapes'
+import { hushShapes } from '../lib/stage3d/abilities/hushShapes'
+import { yoruShapes } from '../lib/stage3d/abilities/yoruShapes'
+import { sageShapes } from '../lib/stage3d/abilities/sageShapes'
+import { jettShapes } from '../lib/stage3d/abilities/jettShapes'
+import { brimstoneShapes } from '../lib/stage3d/abilities/brimstoneShapes'
+import { neonShapes } from '../lib/stage3d/abilities/neonShapes'
+import { tejoShapes } from '../lib/stage3d/abilities/tejoShapes'
+import { vetoShapes } from '../lib/stage3d/abilities/vetoShapes'
+import { skyeShapes } from '../lib/stage3d/abilities/skyeShapes'
+import { miksShapes } from '../lib/stage3d/abilities/miksShapes'
+import { vyseShapes } from '../lib/stage3d/abilities/vyseShapes'
+import { breachShapes } from '../lib/stage3d/abilities/breachShapes'
+import { waylayShapes } from '../lib/stage3d/abilities/waylayShapes'
 import { parseCanvasSizes, type CanvasSizes } from '../lib/canvasSizes'
 import { CANVAS_SKINS, canvasSkin, nextCanvasSkin, type CanvasSkinId } from '../lib/canvasSkins'
 import type { GameAgent } from '../lib/gameContent'
@@ -820,7 +838,7 @@ function Designer({ loadId, onCreated }: { loadId: string | undefined; onCreated
   // device), their symbols stay off the floor.
   const [kinds3d, setKinds3d] = useState<ReadonlySet<string> | null>(null)
   const shapes3d = useMemo(
-    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle), ...cloveShapes(replay.bundle), ...cypherShapes(replay.bundle), ...reynaShapes(replay.bundle), ...chamberShapes(replay.bundle), ...meddleShapes(replay.bundle), ...fadeShapes(replay.bundle), ...omenShapes(replay.bundle), ...phoenixShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
+    () => (replay ? [...razeShapes(replay.bundle), ...sovaShapes(replay.bundle), ...cloveShapes(replay.bundle), ...cypherShapes(replay.bundle), ...reynaShapes(replay.bundle), ...chamberShapes(replay.bundle), ...meddleShapes(replay.bundle), ...fadeShapes(replay.bundle), ...omenShapes(replay.bundle), ...phoenixShapes(replay.bundle), ...kayoShapes(replay.bundle), ...deadlockShapes(replay.bundle), ...devourShapes(replay.bundle), ...killjoyShapes(replay.bundle), ...gekkoShapes(replay.bundle), ...hushShapes(replay.bundle), ...yoruShapes(replay.bundle), ...sageShapes(replay.bundle), ...jettShapes(replay.bundle), ...brimstoneShapes(replay.bundle), ...neonShapes(replay.bundle), ...tejoShapes(replay.bundle), ...vetoShapes(replay.bundle), ...skyeShapes(replay.bundle), ...miksShapes(replay.bundle), ...vyseShapes(replay.bundle), ...breachShapes(replay.bundle), ...waylayShapes(replay.bundle)].sort((a, b) => a.from - b.from) : null),
     [replay],
   )
   const drawn3d = useMemo(() => {

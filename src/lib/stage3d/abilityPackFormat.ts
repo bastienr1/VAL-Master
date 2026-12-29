@@ -33,6 +33,27 @@ export interface AbilityModelBone {
   at: [number, number, number]
 }
 
+/** One movement of a rig: how many frames over how many seconds, and where its first lies in the rig's array (in floats). */
+export interface AbilityRigClip {
+  frames: number
+  fps: number
+  first: number
+  seconds: number
+}
+/**
+ * A model that moves by its bones (Killjoy's devices): for each clip, each frame and each of the `used` bones 12 floats, the bone's
+ * 3 × 3 matrix (row by row) and then its place (cm), so a vertex of that bone goes to L · v + t. Kept beside `parts`, where an app from
+ * before it does not look.
+ */
+export interface AbilityRig {
+  bones: string[]
+  /** The bones the vertices follow, by index in `bones`: the order in the array. */
+  used: number[]
+  clips: Record<string, AbilityRigClip>
+  /** The array (f32): a name in the header's `files`. */
+  part: string
+}
+
 /** A model's arrays; `pose.<name>` is a baked pose (the Prowler's run, leap, bite): every vertex's place per frame, f32 × 3. */
 export type AbilityModelPartName = 'ref' | 'uv' | 'indices' | 'bone' | `pose.${string}`
 
@@ -46,6 +67,7 @@ export interface AbilityModel {
   materials: string[]
   bones?: AbilityModelBone[]
   animations?: unknown[]
+  rig?: AbilityRig
   /** Where each array lies: a name in the header's `files`. `bone` only on a skinned model, `pose.<name>` only on a posed one. */
   parts: Partial<Record<AbilityModelPartName, string>> & { ref: string; uv: string; indices: string }
 }
@@ -131,6 +153,12 @@ export function parseAbilityPackHeader(json: string, fileSize: number): AbilityP
       }
       const [size, per] = PART_SIZE[partName as keyof typeof PART_SIZE] ?? [0, 'verts']
       if (part.bytes !== model[per] * size) throw new Error(`The pack's ${name} ${partName} has the wrong size for its model.`)
+    }
+    if (model.rig) {
+      const { used, clips, part } = model.rig, floats = inside(part, `${name} rig`).bytes / 4
+      for (const [clip, c] of Object.entries(clips)) {
+        if (!(c.frames > 0 && c.first >= 0 && c.first + c.frames * used.length * 12 <= floats)) throw new Error(`The pack's ${name} ${clip} movement lies outside its rig.`)
+      }
     }
     const triangles = model.sections.reduce((sum, s) => sum + s.triangles, 0)
     if (triangles * 3 > model.indices) throw new Error(`The pack's ${name} model has more triangles than indices.`)
